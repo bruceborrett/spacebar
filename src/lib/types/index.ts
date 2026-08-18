@@ -76,6 +76,7 @@ export interface AudioPeaks {
   max_peaks: number[];
   sample_rate: number;
   samples_per_peak: number;
+  total_peaks?: number;
 }
 
 export interface Asset {

@@ -1,4 +1,5 @@
 use crate::commands::project::AppState;
+use crate::engine::audio::{extract_audio_peaks, AudioPeaks};
 use crate::engine::decoder::{self, MediaMetadata};
 use crate::engine::proxy::ProxyProgress;
 use crate::models::Asset;
@@ -9,6 +10,16 @@ use uuid::Uuid;
 #[tauri::command]
 pub fn probe_media_file(file_path: String) -> Result<MediaMetadata, String> {
     decoder::probe_media_file(&file_path)
+}
+
+#[tauri::command]
+pub fn get_audio_peaks(
+    asset_id: String,
+    file_path: String,
+    sample_rate: Option<u32>,
+    samples_per_peak: Option<usize>,
+) -> Result<AudioPeaks, String> {
+    extract_audio_peaks(&asset_id, &file_path, sample_rate, samples_per_peak)
 }
 
 #[tauri::command]
@@ -130,7 +141,20 @@ pub fn import_media_file(
 
     // If real video file exists on disk, kick off background proxy transcoding
     if asset.has_video && Path::new(&file_path).exists() {
-        let _ = generate_proxy_for_asset(asset.id.clone(), state, app);
+        let _ = generate_proxy_for_asset(asset.id.clone(), state, app.clone());
+    }
+
+    // If real audio exists on disk, extract audio waveform peaks in background
+    if asset.has_audio && Path::new(&file_path).exists() {
+        let app_handle = app;
+        let target_id = asset.id.clone();
+        let audio_path = file_path.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Ok(peaks) = extract_audio_peaks(&target_id, &audio_path, Some(8000), Some(256)) {
+                let _ = app_handle.emit("audio_peaks_ready", &peaks);
+                let _ = app_handle.emit(&format!("audio-peaks-{}", target_id), &peaks);
+            }
+        });
     }
 
     Ok(asset)

@@ -1,5 +1,5 @@
-import type { Project, Track, Clip, Asset, TrackType, ProxyProgress } from '../lib/types';
-import { fetchProjectState, onProxyProgress } from '../lib/tauri/ipc';
+import type { Project, Track, Clip, Asset, TrackType, ProxyProgress, AudioPeaks } from '../lib/types';
+import { fetchProjectState, onProxyProgress, onAudioPeaksReady, getAudioPeaksIPC } from '../lib/tauri/ipc';
 
 export class ProjectState {
   project = $state<Project>({
@@ -37,6 +37,34 @@ export class ProjectState {
     onProxyProgress((progress) => {
       this.updateAssetProxyProgress(progress);
     });
+
+    // Subscribe to background audio peaks ready events
+    onAudioPeaksReady((peaks) => {
+      this.updateAssetAudioPeaks(peaks);
+    });
+
+    // Request audio peaks for any assets that have audio
+    for (const asset of this.project.assets) {
+      if (asset.has_audio && !asset.audio_peaks) {
+        this.loadAudioPeaks(asset);
+      }
+    }
+  }
+
+  async loadAudioPeaks(asset: Asset) {
+    try {
+      const peaks = await getAudioPeaksIPC(asset.id, asset.file_path);
+      this.updateAssetAudioPeaks(peaks);
+    } catch {
+      // Ignore or use fallback
+    }
+  }
+
+  updateAssetAudioPeaks(peaks: AudioPeaks) {
+    const asset = this.project.assets.find((a) => a.id === peaks.asset_id);
+    if (asset) {
+      asset.audio_peaks = peaks;
+    }
   }
 
   updateAssetProxyProgress(progress: ProxyProgress) {

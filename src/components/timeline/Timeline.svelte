@@ -3,13 +3,51 @@
   import { playback } from '../../state/playback.svelte';
   import { Eye, EyeOff, Lock, Unlock, Volume2, VolumeX, Scissors, ZoomIn, ZoomOut, Magnet } from '@lucide/svelte';
   import { framesToTimecode } from '../../lib/timecode';
-  import type { Clip, Track } from '../../lib/types';
+  import type { Clip, Track, AudioPeaks } from '../../lib/types';
 
   let isScrubbing = $state(false);
   let timelineBodyRef = $state<HTMLDivElement | null>(null);
   let draggingClipId = $state<string | null>(null);
   let dragStartX = $state(0);
   let clipStartFrameAtDrag = $state(0);
+
+  function generateWaveformPath(peaks: AudioPeaks, clip: Clip): string {
+    const total = peaks.total_peaks;
+    if (!total || total === 0) return '';
+    
+    const asset = projectState.project.assets.find(a => a.id === clip.asset_id);
+    const totalFrames = asset?.duration_frames || (clip.source_out || 300);
+    
+    const startRatio = Math.max(0, clip.source_in / totalFrames);
+    const endRatio = Math.min(1, (clip.source_in + clip.duration) / totalFrames);
+    
+    const startIdx = Math.floor(startRatio * total);
+    const endIdx = Math.max(startIdx + 1, Math.min(total, Math.ceil(endRatio * total)));
+    
+    const sliceMin = peaks.min_peaks.slice(startIdx, endIdx);
+    const sliceMax = peaks.max_peaks.slice(startIdx, endIdx);
+    const count = sliceMin.length;
+    
+    if (count === 0) return '';
+    
+    const step = Math.max(1, Math.floor(count / 80));
+    const pointsTop: string[] = [];
+    const pointsBottom: string[] = [];
+    
+    for (let i = 0; i < count; i += step) {
+      const x = (i / (count - 1 || 1)) * 100;
+      const maxVal = Math.min(1, Math.max(0.08, sliceMax[i] || 0.1));
+      const minVal = Math.max(-1, Math.min(-0.08, sliceMin[i] || -0.1));
+      
+      const yTop = 20 - maxVal * 17;
+      const yBottom = 20 - minVal * 17;
+      
+      pointsTop.push(`${x.toFixed(1)},${yTop.toFixed(1)}`);
+      pointsBottom.unshift(`${x.toFixed(1)},${yBottom.toFixed(1)}`);
+    }
+    
+    return `M ${pointsTop[0]} L ` + pointsTop.join(' L ') + ' L ' + pointsBottom.join(' L ') + ' Z';
+  }
 
   function handleRulerMouseDown(e: MouseEvent) {
     isScrubbing = true;
@@ -179,6 +217,7 @@
             class:audio-lane={track.track_type === 'audio'}
           >
             {#each track.clips as clip (clip.id)}
+              {@const asset = projectState.project.assets.find((a) => a.id === clip.asset_id)}
               <!-- svelte-ignore a11y_no_static_element_interactions -->
               <div 
                 class="clip-block" 
@@ -190,6 +229,13 @@
                 onclick={(e) => handleClipClick(e, clip)}
               >
                 <div class="clip-trim-handle left"></div>
+                {#if track.track_type === 'audio' && asset?.audio_peaks}
+                  <div class="waveform-layer">
+                    <svg class="waveform-svg" preserveAspectRatio="none" viewBox="0 0 100 40">
+                      <path d={generateWaveformPath(asset.audio_peaks, clip)} fill="rgba(52, 211, 153, 0.4)" stroke="rgba(110, 231, 183, 0.9)" stroke-width="0.8" />
+                    </svg>
+                  </div>
+                {/if}
                 <div class="clip-content">
                   <span class="clip-title">{clip.name}</span>
                   <span class="clip-duration">{clip.duration}f</span>
@@ -445,6 +491,23 @@
     flex-direction: column;
     overflow: hidden;
     padding: 0 4px;
+    position: relative;
+    z-index: 2;
+  }
+
+  .waveform-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    opacity: 0.85;
+    z-index: 1;
+  }
+
+  .waveform-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
   }
 
   .clip-title {

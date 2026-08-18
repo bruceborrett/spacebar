@@ -1,6 +1,14 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import type { Project, Asset, PlaybackStatus, MediaMetadata, RenderedFrameResponse, ProxyProgress } from '../types';
+import type {
+  Project,
+  Asset,
+  PlaybackStatus,
+  MediaMetadata,
+  RenderedFrameResponse,
+  ProxyProgress,
+  AudioPeaks,
+} from '../types';
 
 const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -225,6 +233,38 @@ export async function generateProxyIPC(assetId: string): Promise<void> {
   }
 }
 
+export async function getAudioPeaksIPC(
+  assetId: string,
+  filePath: string,
+  sampleRate?: number,
+  samplesPerPeak?: number
+): Promise<AudioPeaks> {
+  if (isTauri) {
+    return await invoke<AudioPeaks>('get_audio_peaks', {
+      assetId,
+      filePath,
+      sampleRate,
+      samplesPerPeak,
+    });
+  }
+  // Simulated audio peaks fallback
+  const total = 100;
+  const min_peaks: number[] = [];
+  const max_peaks: number[] = [];
+  for (let i = 0; i < total; i++) {
+    const amp = 0.2 + 0.6 * Math.abs(Math.sin(i * 0.15) * Math.cos(i * 0.05));
+    min_peaks.push(-amp * (0.8 + 0.2 * Math.random()));
+    max_peaks.push(amp * (0.8 + 0.2 * Math.random()));
+  }
+  return {
+    asset_id: assetId,
+    min_peaks,
+    max_peaks,
+    sample_rate: 8000,
+    samples_per_peak: 256,
+  };
+}
+
 export async function onProxyProgress(callback: (progress: ProxyProgress) => void): Promise<UnlistenFn | (() => void)> {
   if (isTauri) {
     return await listen<ProxyProgress>('proxy_progress', (event) => {
@@ -233,6 +273,16 @@ export async function onProxyProgress(callback: (progress: ProxyProgress) => voi
   }
   return () => {};
 }
+
+export async function onAudioPeaksReady(callback: (peaks: AudioPeaks) => void): Promise<UnlistenFn | (() => void)> {
+  if (isTauri) {
+    return await listen<AudioPeaks>('audio_peaks_ready', (event) => {
+      callback(event.payload);
+    });
+  }
+  return () => {};
+}
+
 
 
 
