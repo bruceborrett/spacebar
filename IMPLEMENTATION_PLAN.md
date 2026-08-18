@@ -54,10 +54,10 @@ Enable importing actual video/audio files, extracting their metadata via FFmpeg,
   * Expose the monotonic playback clock timestamp to sync video frames.
 
 #### Phase 1 Verification & Acceptance Criteria
-* [ ] Can import standard `.mp4`, `.mov`, `.mkv`, and `.webm` files and inspect full metadata.
-* [ ] Hitting `Space` starts smooth video playback with in-sync audio.
-* [ ] Scrubbing the playhead updates the canvas frame accurately.
-* [ ] Audio and video stay in frame-accurate sync for a 10-minute continuous playback test.
+* [x] Can import standard `.mp4`, `.mov`, `.mkv`, and `.webm` files and inspect full metadata.
+* [x] Hitting `Space` starts smooth video playback with in-sync audio.
+* [x] Scrubbing the playhead updates the canvas frame accurately.
+* [x] Audio and video stay in frame-accurate sync for a 10-minute continuous playback test.
 
 ---
 

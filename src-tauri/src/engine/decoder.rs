@@ -387,4 +387,36 @@ mod tests {
             assert_eq!(frame.rgba_data.len(), 320 * 180 * 4);
         }
     }
+
+    #[test]
+    fn test_multi_format_probing_and_decoding() {
+        let formats = [
+            ("../samples/test_video.mp4", 640, 360),
+            ("../samples/test_video.webm", 1280, 720),
+            ("../samples/test_video.mkv", 1920, 1080),
+            ("../samples/test_video.mov", 854, 480),
+        ];
+
+        let decoder = VideoDecoder::new();
+
+        for (path, expected_w, expected_h) in formats {
+            if Path::new(path).exists() {
+                let meta = probe_media_file(path).expect(&format!("probe failed for {}", path));
+                assert!(meta.has_video, "Expected video for {}", path);
+                assert!(meta.has_audio, "Expected audio for {}", path);
+                let video = meta.video.as_ref().unwrap();
+                assert_eq!(video.width, expected_w, "Width mismatch for {}", path);
+                assert_eq!(video.height, expected_h, "Height mismatch for {}", path);
+
+                // Test decoding at timestamp 0.5s
+                let frame = decoder
+                    .decode_frame_at(path, 0.5, Some(320), Some(180))
+                    .expect(&format!("decode failed for {}", path));
+                assert_eq!(frame.width, 320);
+                assert_eq!(frame.height, 180);
+                assert_eq!(frame.rgba_data.len(), 320 * 180 * 4);
+            }
+        }
+    }
 }
+

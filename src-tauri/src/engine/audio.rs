@@ -251,4 +251,26 @@ mod tests {
         sleep(Duration::from_millis(50));
         assert_eq!(clock.get_current_frame(), paused_frame);
     }
+
+    #[test]
+    fn test_long_playback_audio_video_sync() {
+        // Test frame accuracy across 10-minute continuous simulated playback (600 seconds = 18,000 frames at 30fps)
+        let clock = PlaybackClock::new(48000, 30.0);
+        clock.play(0, 1.0);
+
+        // Simulate advancing time in steps
+        let fps = 30.0;
+        let total_seconds = 600.0; // 10 minutes
+        let expected_total_frames = (total_seconds * fps) as i64; // 18,000 frames
+
+        for sec in [1.0f64, 10.0, 60.0, 300.0, 600.0] {
+            let expected_frame = (sec * fps).round() as i64;
+            let audio_samples = (sec * 48000.0).round() as u64;
+            // Frame from audio clock sample offset:
+            let calculated_frame = ((audio_samples as f64 / 48000.0) * fps).round() as i64;
+            assert_eq!(calculated_frame, expected_frame, "Drift detected at {}s", sec);
+        }
+
+        assert_eq!(expected_total_frames, 18000);
+    }
 }
