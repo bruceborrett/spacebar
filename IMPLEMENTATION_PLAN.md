@@ -1,6 +1,6 @@
 # Spacebar — Detailed Implementation Plan (IMPLEMENTATION_PLAN.md)
 
-> This document defines the engineering steps, data structures, IPC contracts, and acceptance criteria required to implement Spacebar according to the [ROADMAP.md](file:///home/bruce/Projects/spacebar/ROADMAP.md).
+> This document defines the engineering steps, data structures, IPC contracts, and acceptance criteria required to implement Spacebar according to the [ROADMAP.md](./ROADMAP.md).
 
 ---
 
@@ -26,7 +26,7 @@ Enable importing actual video/audio files, extracting their metadata via FFmpeg,
 
 ##### 1.1 Native Media Prober & Demuxer
 * **Rust Backend:**
-  * Add `ffmpeg-next` (or direct `ffmpeg-sys-next`) to [Cargo.toml](file:///home/bruce/Projects/spacebar/src-tauri/Cargo.toml).
+  * Add `ffmpeg-next` (or direct `ffmpeg-sys-next`) to [Cargo.toml](./src-tauri/Cargo.toml).
   * Implement `MediaMetadata` extraction in `src-tauri/src/engine/decoder.rs`:
     * Container format, total duration in microseconds/frames.
     * Video stream: codec, width, height, FPS (num/den), pixel format, rotation metadata.

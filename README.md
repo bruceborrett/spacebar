@@ -92,7 +92,7 @@ npm run tauri dev
 
 ## 📖 Documentation
 
-For detailed technical specifications, data models, IPC protocols, and roadmap, see [SPEC.md](file:///home/bruce/Projects/spacebar/SPEC.md).
+For detailed technical specifications, data models, IPC protocols, and roadmap, see [SPEC.md](./SPEC.md).
 
 ---
 

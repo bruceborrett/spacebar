@@ -122,6 +122,6 @@ The development of Spacebar is strictly prioritized to solve the hardest technic
 
 ## 📄 Related Documents
 
-* [Technical Specification (SPEC.md)](file:///home/bruce/Projects/spacebar/SPEC.md)
-* [Detailed Implementation Plan (IMPLEMENTATION_PLAN.md)](file:///home/bruce/Projects/spacebar/IMPLEMENTATION_PLAN.md)
-* [Project Overview (README.md)](file:///home/bruce/Projects/spacebar/README.md)
+* [Technical Specification (SPEC.md)](./SPEC.md)
+* [Detailed Implementation Plan (IMPLEMENTATION_PLAN.md)](./IMPLEMENTATION_PLAN.md)
+* [Project Overview (README.md)](./README.md)
