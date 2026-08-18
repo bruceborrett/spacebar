@@ -132,8 +132,17 @@ pub fn render_timeline_frame(
         }
     };
 
-    let file_path = &asset.file_path;
-    if !Path::new(file_path).exists() {
+    let file_path_to_use = if let Some(proxy) = &asset.proxy_path {
+        if Path::new(proxy).exists() {
+            proxy.as_str()
+        } else {
+            &asset.file_path
+        }
+    } else {
+        &asset.file_path
+    };
+
+    if !Path::new(file_path_to_use).exists() {
         return Ok(RenderedFrameResponse {
             frame_idx: current_frame,
             width: target_w,
@@ -151,7 +160,7 @@ pub fn render_timeline_frame(
     let asset_fps = if asset.fps > 0.0 { asset.fps } else { 30.0 };
     let time_seconds = (source_frame as f64) / asset_fps;
 
-    let cache_key = format!("{}:{}:{}:{}", file_path, source_frame, target_w, target_h);
+    let cache_key = format!("{}:{}:{}:{}", file_path_to_use, source_frame, target_w, target_h);
 
     if let Some(cached) = state.frame_cache.get(&cache_key) {
         return Ok(RenderedFrameResponse {
@@ -167,7 +176,7 @@ pub fn render_timeline_frame(
 
     // Decode frame
     match state.decoder.decode_frame_at(
-        file_path,
+        file_path_to_use,
         time_seconds,
         Some(target_w),
         Some(target_h),

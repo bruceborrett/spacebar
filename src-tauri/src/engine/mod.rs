@@ -3,11 +3,7 @@
 
 pub mod cache;
 
-pub mod proxy {
-    /// Background proxy generator for low-spec playback
-    #[derive(Debug, Default)]
-    pub struct ProxyGenerator;
-}
+pub mod proxy;
 
 pub mod audio;
 

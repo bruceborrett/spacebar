@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { Project, Asset, PlaybackStatus, MediaMetadata, RenderedFrameResponse } from '../types';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import type { Project, Asset, PlaybackStatus, MediaMetadata, RenderedFrameResponse, ProxyProgress } from '../types';
 
 const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -217,5 +218,21 @@ export async function renderTimelineFrameIPC(
     has_media: false,
   };
 }
+
+export async function generateProxyIPC(assetId: string): Promise<void> {
+  if (isTauri) {
+    await invoke('generate_proxy_for_asset', { assetId });
+  }
+}
+
+export async function onProxyProgress(callback: (progress: ProxyProgress) => void): Promise<UnlistenFn | (() => void)> {
+  if (isTauri) {
+    return await listen<ProxyProgress>('proxy_progress', (event) => {
+      callback(event.payload);
+    });
+  }
+  return () => {};
+}
+
 
 

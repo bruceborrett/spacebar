@@ -62,11 +62,30 @@ export interface MediaMetadata {
   has_audio: boolean;
 }
 
+export interface ProxyProgress {
+  asset_id: string;
+  progress: number;
+  completed: boolean;
+  proxy_path?: string;
+  error?: string;
+}
+
+export interface AudioPeaks {
+  asset_id: string;
+  min_peaks: number[];
+  max_peaks: number[];
+  sample_rate: number;
+  samples_per_peak: number;
+}
+
 export interface Asset {
   id: string;
   file_path: string;
   file_name: string;
   proxy_path?: string;
+  proxy_progress?: number;
+  proxy_status?: 'idle' | 'generating' | 'ready' | 'error';
+  audio_peaks?: AudioPeaks;
   duration_frames: number;
   duration_seconds?: number;
   width: number;

@@ -1,5 +1,5 @@
-import type { Project, Track, Clip, Asset, TrackType } from '../lib/types';
-import { fetchProjectState } from '../lib/tauri/ipc';
+import type { Project, Track, Clip, Asset, TrackType, ProxyProgress } from '../lib/types';
+import { fetchProjectState, onProxyProgress } from '../lib/tauri/ipc';
 
 export class ProjectState {
   project = $state<Project>({
@@ -31,6 +31,26 @@ export class ProjectState {
     this.project = loaded;
     if (this.project.tracks.length > 0 && this.project.tracks[0].clips.length > 0) {
       this.selectedClipId = this.project.tracks[0].clips[0].id;
+    }
+
+    // Subscribe to background proxy progress events
+    onProxyProgress((progress) => {
+      this.updateAssetProxyProgress(progress);
+    });
+  }
+
+  updateAssetProxyProgress(progress: ProxyProgress) {
+    const asset = this.project.assets.find((a) => a.id === progress.asset_id);
+    if (asset) {
+      asset.proxy_progress = progress.progress;
+      if (progress.completed && progress.proxy_path) {
+        asset.proxy_path = progress.proxy_path;
+        asset.proxy_status = 'ready';
+      } else if (progress.error) {
+        asset.proxy_status = 'error';
+      } else {
+        asset.proxy_status = 'generating';
+      }
     }
   }
 
@@ -104,8 +124,15 @@ export class ProjectState {
   }
 
   addAsset(asset: Asset) {
+    if (asset.has_video && !asset.proxy_path) {
+      asset.proxy_status = 'generating';
+      asset.proxy_progress = 0;
+    } else if (asset.proxy_path) {
+      asset.proxy_status = 'ready';
+    }
     this.project.assets.push(asset);
   }
 }
 
 export const projectState = new ProjectState();
+

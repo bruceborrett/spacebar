@@ -114,6 +114,14 @@
             {:else if asset.audio_codec}
               <span class="codec-tag">{asset.audio_codec.toUpperCase()}</span>
             {/if}
+            {#if asset.proxy_path || asset.proxy_status === 'ready'}
+              <span class="proxy-tag ready">PROXY</span>
+            {:else if asset.proxy_status === 'generating' || (asset.proxy_progress !== undefined && asset.proxy_progress < 1.0 && asset.has_video)}
+              <span class="proxy-tag generating">
+                <span class="pulse-dot"></span>
+                PROXY {Math.round((asset.proxy_progress || 0) * 100)}%
+              </span>
+            {/if}
             <span class="duration-tag">
               <Clock size={10} />
               {secondsToDuration(asset.duration_seconds || (asset.duration_frames / (asset.fps || 30)))}
@@ -283,6 +291,45 @@
     border: 1px solid rgba(6, 182, 212, 0.4);
     padding: 0 4px;
     border-radius: 2px;
+  }
+
+  .proxy-tag {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    font-size: 8px;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    padding: 1px 4px;
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .proxy-tag.ready {
+    background: rgba(16, 185, 129, 0.2);
+    color: #10b981;
+    border: 1px solid rgba(16, 185, 129, 0.4);
+  }
+
+  .proxy-tag.generating {
+    background: rgba(245, 158, 11, 0.2);
+    color: #f59e0b;
+    border: 1px solid rgba(245, 158, 11, 0.4);
+  }
+
+  .pulse-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background-color: currentColor;
+    animation: pulse 1.5s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 1; }
   }
 
   .duration-tag {

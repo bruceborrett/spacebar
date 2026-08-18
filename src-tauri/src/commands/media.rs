@@ -1,8 +1,9 @@
 use crate::commands::project::AppState;
 use crate::engine::decoder::{self, MediaMetadata};
+use crate::engine::proxy::ProxyProgress;
 use crate::models::Asset;
 use std::path::Path;
-use tauri::State;
+use tauri::{Emitter, State};
 use uuid::Uuid;
 
 #[tauri::command]
@@ -11,9 +12,59 @@ pub fn probe_media_file(file_path: String) -> Result<MediaMetadata, String> {
 }
 
 #[tauri::command]
+pub fn generate_proxy_for_asset(
+    asset_id: String,
+    state: State<'_, AppState>,
+    app: tauri::AppHandle,
+) -> Result<(), String> {
+    let proj = state.current_project.lock().map_err(|e| e.to_string())?;
+    let asset = proj
+        .assets
+        .iter()
+        .find(|a| a.id == asset_id)
+        .cloned()
+        .ok_or_else(|| format!("Asset not found: {}", asset_id))?;
+    drop(proj);
+
+    if !asset.has_video || !Path::new(&asset.file_path).exists() {
+        return Ok(());
+    }
+
+    let proxy_gen = state.proxy_generator.clone();
+    let current_proj = state.current_project.clone();
+    let app_handle = app.clone();
+    let target_id = asset.id.clone();
+    let file_path = asset.file_path.clone();
+    let duration = asset.duration_seconds;
+
+    tokio::task::spawn_blocking(move || {
+        let res = proxy_gen.generate_proxy(
+            &target_id,
+            &file_path,
+            duration,
+            move |progress: ProxyProgress| {
+                let _ = app_handle.emit("proxy_progress", &progress);
+                let _ = app_handle.emit(&format!("proxy-progress-{}", progress.asset_id), &progress);
+            },
+        );
+
+        if let Ok(proxy_path) = res {
+            if let Ok(mut proj) = current_proj.lock() {
+                if let Some(target_asset) = proj.assets.iter_mut().find(|a| a.id == target_id) {
+                    target_asset.proxy_path = Some(proxy_path);
+                }
+            }
+        }
+    });
+
+    Ok(())
+}
+
+#[tauri::command]
 pub fn import_media_file(
     file_path: String,
     state: State<'_, AppState>,
+    app: tauri::AppHandle,
 ) -> Result<Asset, String> {
     let path = Path::new(&file_path);
     let default_name = path
@@ -35,7 +86,7 @@ pub fn import_media_file(
 
             Asset {
                 id: Uuid::new_v4().to_string(),
-                file_path,
+                file_path: file_path.clone(),
                 file_name: meta.file_name,
                 proxy_path: None,
                 duration_frames: meta.duration_frames.max(1),
@@ -55,7 +106,7 @@ pub fn import_media_file(
             // Fallback for mock/virtual asset paths in testing
             Asset {
                 id: Uuid::new_v4().to_string(),
-                file_path,
+                file_path: file_path.clone(),
                 file_name: default_name,
                 proxy_path: None,
                 duration_frames: 300,
@@ -75,7 +126,14 @@ pub fn import_media_file(
 
     let mut proj = state.current_project.lock().map_err(|e| e.to_string())?;
     proj.assets.push(asset.clone());
+    drop(proj);
+
+    // If real video file exists on disk, kick off background proxy transcoding
+    if asset.has_video && Path::new(&file_path).exists() {
+        let _ = generate_proxy_for_asset(asset.id.clone(), state, app);
+    }
 
     Ok(asset)
 }
+
 
