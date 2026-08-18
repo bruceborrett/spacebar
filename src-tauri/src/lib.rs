@@ -4,8 +4,8 @@ pub mod models;
 
 use commands::project::AppState;
 use commands::{
-    create_project, get_project_state, import_media_file, pause_timeline, play_timeline,
-    probe_media_file, seek_timeline, update_project_state,
+    create_project, get_playback_status, get_project_state, import_media_file, pause_timeline,
+    play_timeline, probe_media_file, render_timeline_frame, seek_timeline, update_project_state,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -21,7 +21,9 @@ pub fn run() {
             probe_media_file,
             seek_timeline,
             play_timeline,
-            pause_timeline
+            pause_timeline,
+            get_playback_status,
+            render_timeline_frame
         ])
         .run(tauri::generate_context!())
         .expect("error while running Spacebar application");

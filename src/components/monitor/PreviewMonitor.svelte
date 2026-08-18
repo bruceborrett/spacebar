@@ -1,37 +1,32 @@
 <script lang="ts">
   import { playback } from '../../state/playback.svelte';
   import { projectState } from '../../state/project.svelte';
-  import { Play, Pause, SkipBack, SkipForward, Maximize2, Volume2, Sparkles } from '@lucide/svelte';
+  import { renderTimelineFrameIPC } from '../../lib/tauri/ipc';
+  import { Play, Pause, SkipBack, SkipForward, Maximize2, Sparkles } from '@lucide/svelte';
 
   let canvasRef = $state<HTMLCanvasElement | null>(null);
+  let isFullscreen = $state(false);
+  let viewportContainerRef = $state<HTMLDivElement | null>(null);
 
-  // Render dummy frame or active clip preview on canvas
-  $effect(() => {
+  // In-memory image cache for drawn frames to avoid re-creating HTML Image objects
+  const imageElementCache = new Map<string, HTMLImageElement>();
+
+  let lastRenderedFrame = -1;
+  let renderPending = false;
+
+  async function renderCurrentFrame() {
     if (!canvasRef) return;
     const ctx = canvasRef.getContext('2d');
     if (!ctx) return;
 
+    const currentFrame = Math.round(playback.currentFrame);
+    lastRenderedFrame = currentFrame;
+
     const width = canvasRef.width;
     const height = canvasRef.height;
 
-    // Clear background
-    ctx.fillStyle = '#0a0a0c';
-    ctx.fillRect(0, 0, width, height);
-
-    // Grid lines for framing
-    ctx.strokeStyle = '#181a20';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(width / 2, 0);
-    ctx.lineTo(width / 2, height);
-    ctx.moveTo(0, height / 2);
-    ctx.lineTo(width, height / 2);
-    ctx.stroke();
-
-    // Check if there is an active clip at the current playhead
-    const currentFrame = playback.currentFrame;
+    // Check if there is an active clip at current playhead
     let activeClip = null;
-
     for (const track of projectState.project.tracks) {
       if (track.track_type === 'video' && !track.muted) {
         const found = track.clips.find(
@@ -44,26 +39,107 @@
       }
     }
 
-    if (activeClip) {
-      // Dynamic rendering simulation
-      const hue = (parseInt(activeClip.id.slice(-3), 16) || 210) % 360;
-      ctx.fillStyle = `hsl(${hue}, 60%, 25%)`;
-      ctx.fillRect(40, 30, width - 80, height - 60);
+    if (!activeClip) {
+      // Clear background & draw grid
+      ctx.fillStyle = '#0a0a0c';
+      ctx.fillRect(0, 0, width, height);
+      drawFramingGrid(ctx, width, height);
 
-      // Clip Name & Frame Info
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '600 16px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(activeClip.name, width / 2, height / 2 - 10);
-
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-      ctx.font = '12px "JetBrains Mono", monospace';
-      ctx.fillText(`Frame ${Math.round(currentFrame)} | Trim: ${activeClip.source_in + Math.round(currentFrame - activeClip.start_in_timeline)}f`, width / 2, height / 2 + 16);
-    } else {
       ctx.fillStyle = '#4b5563';
       ctx.font = '13px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.fillText('NO MEDIA AT PLAYHEAD', width / 2, height / 2);
+      return;
+    }
+
+    // Try fetching real native video frame from Rust backend
+    try {
+      const rendered = await renderTimelineFrameIPC(currentFrame, width, height);
+
+      if (rendered.has_media && rendered.image_data_base64) {
+        const base64Src = `data:image/raw;base64,${rendered.image_data_base64}`;
+        
+        let img = imageElementCache.get(base64Src);
+        if (!img) {
+          img = new Image();
+          img.src = `data:image/png;base64,${rendered.image_data_base64}`;
+          imageElementCache.set(base64Src, img);
+          if (imageElementCache.size > 80) {
+            const firstKey = imageElementCache.keys().next().value;
+            if (firstKey) imageElementCache.delete(firstKey);
+          }
+        }
+
+        // Draw decoded frame if loaded or decode raw RGBA
+        const rawBytes = Uint8Array.from(atob(rendered.image_data_base64), c => c.charCodeAt(0));
+        if (rawBytes.length === rendered.width * rendered.height * 4) {
+          const clamped = new Uint8ClampedArray(rawBytes.buffer);
+          const imgData = new ImageData(clamped, rendered.width, rendered.height);
+          ctx.putImageData(imgData, 0, 0);
+          return;
+        }
+      }
+    } catch {
+      // Fallback to simulation mode below
+    }
+
+    // Fallback simulation mode
+    ctx.fillStyle = '#0a0a0c';
+    ctx.fillRect(0, 0, width, height);
+    drawFramingGrid(ctx, width, height);
+
+    const hue = (parseInt(activeClip.id.slice(-3), 16) || 210) % 360;
+    ctx.fillStyle = `hsl(${hue}, 60%, 25%)`;
+    ctx.fillRect(40, 30, width - 80, height - 60);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 16px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(activeClip.name, width / 2, height / 2 - 10);
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.font = '12px "JetBrains Mono", monospace';
+    ctx.fillText(
+      `Frame ${currentFrame} | Trim: ${activeClip.source_in + (currentFrame - activeClip.start_in_timeline)}f`,
+      width / 2,
+      height / 2 + 16
+    );
+  }
+
+  function drawFramingGrid(ctx: CanvasRenderingContext2D, width: number, height: number) {
+    ctx.strokeStyle = '#181a20';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(width / 2, 0);
+    ctx.lineTo(width / 2, height);
+    ctx.moveTo(0, height / 2);
+    ctx.lineTo(width, height / 2);
+    ctx.stroke();
+  }
+
+  function toggleFullscreen() {
+    if (!viewportContainerRef) return;
+    if (!document.fullscreenElement) {
+      viewportContainerRef.requestFullscreen().catch(() => {});
+      isFullscreen = true;
+    } else {
+      document.exitFullscreen().catch(() => {});
+      isFullscreen = false;
+    }
+  }
+
+  // Reactive effect when playhead or project clips change
+  $effect(() => {
+    // track dependencies
+    const _frame = playback.currentFrame;
+    const _tracks = projectState.project.tracks;
+
+    if (!renderPending) {
+      renderPending = true;
+      requestAnimationFrame(async () => {
+        await renderCurrentFrame();
+        renderPending = false;
+      });
     }
   });
 </script>
@@ -75,13 +151,13 @@
       <span class="res-tag">1080p Preview</span>
     </div>
     <div class="monitor-actions">
-      <button class="icon-btn" title="Full Screen">
+      <button class="icon-btn" onclick={toggleFullscreen} title="Full Screen">
         <Maximize2 size={13} />
       </button>
     </div>
   </div>
 
-  <div class="viewport-container">
+  <div class="viewport-container" bind:this={viewportContainerRef}>
     <div class="viewport-aspect">
       <canvas 
         bind:this={canvasRef} 

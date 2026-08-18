@@ -1,19 +1,7 @@
 //! Spacebar Native Media Engine
 //! Handles media demuxing, decoding, frame caching, audio mixing, and export pipelines.
 
-pub mod cache {
-    /// Fixed-size ring buffer frame cache for low-resource memory management
-    #[derive(Debug, Default)]
-    pub struct FrameCache {
-        pub max_frames: usize,
-    }
-
-    impl FrameCache {
-        pub fn new(max_frames: usize) -> Self {
-            Self { max_frames }
-        }
-    }
-}
+pub mod cache;
 
 pub mod proxy {
     /// Background proxy generator for low-spec playback
@@ -21,11 +9,7 @@ pub mod proxy {
     pub struct ProxyGenerator;
 }
 
-pub mod audio {
-    /// Master audio clock and mixing engine
-    #[derive(Debug, Default)]
-    pub struct AudioEngine;
-}
+pub mod audio;
 
 pub mod decoder;
 

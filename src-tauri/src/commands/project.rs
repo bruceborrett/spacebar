@@ -1,15 +1,24 @@
+use crate::engine::audio::AudioEngine;
+use crate::engine::cache::FrameCache;
+use crate::engine::decoder::VideoDecoder;
 use crate::models::Project;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::State;
 
 pub struct AppState {
     pub current_project: Mutex<Project>,
+    pub frame_cache: Arc<FrameCache>,
+    pub decoder: Arc<VideoDecoder>,
+    pub audio_engine: Arc<AudioEngine>,
 }
 
 impl Default for AppState {
     fn default() -> Self {
         Self {
             current_project: Mutex::new(Project::default()),
+            frame_cache: Arc::new(FrameCache::new(60)),
+            decoder: Arc::new(VideoDecoder::new()),
+            audio_engine: Arc::new(AudioEngine::new(30.0)),
         }
     }
 }

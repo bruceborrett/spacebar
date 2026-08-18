@@ -97,3 +97,14 @@ export interface PlaybackStatus {
   is_playing: boolean;
   speed: number;
 }
+
+export interface RenderedFrameResponse {
+  frame_idx: number;
+  width: number;
+  height: number;
+  has_media: boolean;
+  clip_id?: string;
+  clip_name?: string;
+  image_data_base64?: string;
+}
+

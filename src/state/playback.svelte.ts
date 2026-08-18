@@ -1,4 +1,10 @@
 import { framesToTimecode } from '../lib/timecode';
+import {
+  playTimelineIPC,
+  pauseTimelineIPC,
+  seekTimelineIPC,
+  getPlaybackStatusIPC,
+} from '../lib/tauri/ipc';
 
 export class PlaybackState {
   currentFrame = $state(0);
@@ -15,19 +21,21 @@ export class PlaybackState {
   private animationFrameId: number | null = null;
   private lastTimestamp: number = 0;
 
-  play() {
+  async play() {
     if (this.isPlaying) return;
     this.isPlaying = true;
     this.lastTimestamp = performance.now();
+    await playTimelineIPC(Math.round(this.currentFrame), this.playbackSpeed);
     this.loop();
   }
 
-  pause() {
+  async pause() {
     this.isPlaying = false;
     if (this.animationFrameId !== null) {
       cancelAnimationFrame(this.animationFrameId);
       this.animationFrameId = null;
     }
+    await pauseTimelineIPC(Math.round(this.currentFrame));
   }
 
   togglePlay() {
@@ -40,6 +48,7 @@ export class PlaybackState {
 
   seek(frame: number) {
     this.currentFrame = Math.max(0, Math.round(frame));
+    seekTimelineIPC(this.currentFrame);
   }
 
   stepForward(frames: number = 1) {
@@ -70,3 +79,4 @@ export class PlaybackState {
 }
 
 export const playback = new PlaybackState();
+

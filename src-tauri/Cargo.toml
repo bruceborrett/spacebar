@@ -24,3 +24,6 @@ cpal = "0.18.2"
 rodio = "0.22.2"
 hound = "3.5.1"
 ringbuf = "0.5.1"
+rtrb = "0.3"
+base64 = "0.22"
+

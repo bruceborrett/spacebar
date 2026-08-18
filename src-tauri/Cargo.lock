@@ -3588,11 +3588,13 @@ dependencies = [
 name = "spacebar"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "cpal 0.18.2",
  "hound",
  "ringbuf",
  "rodio",
+ "rtrb",
  "serde",
  "serde_json",
  "tauri",

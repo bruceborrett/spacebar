@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { Project, Asset, PlaybackStatus, MediaMetadata } from '../types';
+import type { Project, Asset, PlaybackStatus, MediaMetadata, RenderedFrameResponse } from '../types';
 
 const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -190,4 +190,32 @@ export async function pauseTimelineIPC(currentFrame: number): Promise<PlaybackSt
   }
   return { current_frame: currentFrame, is_playing: false, speed: 1.0 };
 }
+
+export async function getPlaybackStatusIPC(): Promise<PlaybackStatus> {
+  if (isTauri) {
+    return await invoke<PlaybackStatus>('get_playback_status');
+  }
+  return { current_frame: 0, is_playing: false, speed: 1.0 };
+}
+
+export async function renderTimelineFrameIPC(
+  currentFrame: number,
+  previewWidth?: number,
+  previewHeight?: number
+): Promise<RenderedFrameResponse> {
+  if (isTauri) {
+    return await invoke<RenderedFrameResponse>('render_timeline_frame', {
+      currentFrame: Math.round(currentFrame),
+      previewWidth,
+      previewHeight,
+    });
+  }
+  return {
+    frame_idx: Math.round(currentFrame),
+    width: previewWidth || 640,
+    height: previewHeight || 360,
+    has_media: false,
+  };
+}
+
 
