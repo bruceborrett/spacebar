@@ -35,16 +35,16 @@
         <span class="section-title">Clip Info</span>
         <div class="prop-row">
           <span class="prop-label">Name</span>
-          <input class="text-input" type="text" bind:value={clip.name} />
+          <input class="text-input" type="text" bind:value={clip.name} oninput={() => projectState.syncBackend()} />
         </div>
         <div class="prop-grid">
           <div class="prop-col">
             <span class="prop-label">Start Frame</span>
-            <input class="num-input" type="number" bind:value={clip.start_in_timeline} />
+            <input class="num-input" type="number" bind:value={clip.start_in_timeline} oninput={() => projectState.syncBackend()} />
           </div>
           <div class="prop-col">
             <span class="prop-label">Duration</span>
-            <input class="num-input" type="number" bind:value={clip.duration} />
+            <input class="num-input" type="number" bind:value={clip.duration} oninput={() => projectState.syncBackend()} />
           </div>
         </div>
       </div>
@@ -57,21 +57,21 @@
         <div class="prop-grid">
           <div class="prop-col">
             <span class="prop-label">Position X</span>
-            <input class="num-input" type="number" bind:value={clip.transform.x} />
+            <input class="num-input" type="number" bind:value={clip.transform.x} oninput={() => projectState.syncBackend()} />
           </div>
           <div class="prop-col">
             <span class="prop-label">Position Y</span>
-            <input class="num-input" type="number" bind:value={clip.transform.y} />
+            <input class="num-input" type="number" bind:value={clip.transform.y} oninput={() => projectState.syncBackend()} />
           </div>
         </div>
         <div class="prop-grid">
           <div class="prop-col">
             <span class="prop-label">Scale X</span>
-            <input class="num-input" type="number" step="0.1" bind:value={clip.transform.scale_x} />
+            <input class="num-input" type="number" step="0.1" bind:value={clip.transform.scale_x} oninput={() => projectState.syncBackend()} />
           </div>
           <div class="prop-col">
             <span class="prop-label">Scale Y</span>
-            <input class="num-input" type="number" step="0.1" bind:value={clip.transform.scale_y} />
+            <input class="num-input" type="number" step="0.1" bind:value={clip.transform.scale_y} oninput={() => projectState.syncBackend()} />
           </div>
         </div>
       </div>
@@ -92,6 +92,7 @@
             max="1" 
             step="0.01" 
             bind:value={clip.transform.opacity}
+            oninput={() => projectState.syncBackend()}
             class="range-slider"
           />
         </div>
@@ -113,6 +114,7 @@
             max="2" 
             step="0.05" 
             bind:value={clip.volume}
+            oninput={() => projectState.syncBackend()}
             class="range-slider"
           />
         </div>
