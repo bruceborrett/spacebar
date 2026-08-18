@@ -1,6 +1,7 @@
 <script lang="ts">
   import { projectState } from '../../state/project.svelte';
   import { playback } from '../../state/playback.svelte';
+  import { history } from '../../state/history.svelte';
   import { Play, Pause, Scissors, MousePointer, ZoomIn, ZoomOut, Download, Film, Music, Undo2, Redo2 } from '@lucide/svelte';
 </script>
 
@@ -42,10 +43,20 @@
     <div class="divider"></div>
 
     <div class="tool-group">
-      <button class="tool-btn" title="Undo (Ctrl+Z)">
+      <button 
+        class="tool-btn" 
+        disabled={!history.canUndo}
+        onclick={() => history.undo()}
+        title="Undo (Ctrl+Z)"
+      >
         <Undo2 size={15} />
       </button>
-      <button class="tool-btn" title="Redo (Ctrl+Y)">
+      <button 
+        class="tool-btn" 
+        disabled={!history.canRedo}
+        onclick={() => history.redo()}
+        title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
+      >
         <Redo2 size={15} />
       </button>
     </div>

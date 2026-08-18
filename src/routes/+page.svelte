@@ -8,36 +8,61 @@
   import AudioMeter from '../components/audio-meter/AudioMeter.svelte';
   import { projectState } from '../state/project.svelte';
   import { playback } from '../state/playback.svelte';
+  import { history } from '../state/history.svelte';
 
   onMount(() => {
     projectState.init();
 
     // Global Keyboard Shortcuts
     function handleKeyDown(e: KeyboardEvent) {
-      // Avoid shortcuts when typing in inputs
+      // Avoid shortcuts when typing in inputs or textareas
       if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
         return;
       }
 
-      if (e.code === 'Space') {
+      const isMeta = e.ctrlKey || e.metaKey;
+
+      if (isMeta && e.code === 'KeyZ') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          history.redo();
+        } else {
+          history.undo();
+        }
+      } else if (isMeta && e.code === 'KeyY') {
+        e.preventDefault();
+        history.redo();
+      } else if (isMeta && e.code === 'KeyB') {
+        e.preventDefault();
+        if (projectState.selectedClipId) {
+          projectState.splitClip(projectState.selectedClipId, playback.currentFrame);
+        } else {
+          projectState.splitAllUnderPlayhead(playback.currentFrame);
+        }
+      } else if (e.code === 'Space') {
         e.preventDefault();
         playback.togglePlay();
       } else if (e.code === 'KeyC') {
         playback.setTool('cut');
       } else if (e.code === 'KeyV') {
         playback.setTool('select');
+      } else if (e.code === 'KeyN') {
+        projectState.snappingEnabled = !projectState.snappingEnabled;
       } else if (e.code === 'ArrowLeft') {
         e.preventDefault();
         playback.stepBackward(e.shiftKey ? 10 : 1);
       } else if (e.code === 'ArrowRight') {
         e.preventDefault();
         playback.stepForward(e.shiftKey ? 10 : 1);
-      } else if (e.code === 'Delete' || e.code === 'Backspace') {
-        projectState.deleteSelectedClip();
-      } else if (e.code === 'KeyB' && (e.ctrlKey || e.metaKey)) {
+      } else if (e.code === 'Home') {
         e.preventDefault();
-        if (projectState.selectedClipId) {
-          projectState.splitClip(projectState.selectedClipId, playback.currentFrame);
+        playback.seek(0);
+      } else if (e.code === 'Delete' || e.code === 'Backspace') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          projectState.rippleDeleteSelectedClip();
+        } else {
+          projectState.deleteSelectedClip();
         }
       }
     }
