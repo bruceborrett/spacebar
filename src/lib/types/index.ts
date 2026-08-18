@@ -33,17 +33,51 @@ export interface Track {
   clips: Clip[];
 }
 
+export interface VideoStreamInfo {
+  codec: string;
+  width: number;
+  height: number;
+  fps: number;
+  pix_fmt: string;
+  rotation: number;
+  bit_rate?: number;
+}
+
+export interface AudioStreamInfo {
+  codec: string;
+  sample_rate: number;
+  channels: number;
+  bit_rate?: number;
+}
+
+export interface MediaMetadata {
+  file_path: string;
+  file_name: string;
+  format_name: string;
+  duration_seconds: number;
+  duration_frames: number;
+  video?: VideoStreamInfo;
+  audio?: AudioStreamInfo;
+  has_video: boolean;
+  has_audio: boolean;
+}
+
 export interface Asset {
   id: string;
   file_path: string;
   file_name: string;
   proxy_path?: string;
   duration_frames: number;
+  duration_seconds?: number;
   width: number;
   height: number;
   fps: number;
   has_audio: boolean;
   has_video: boolean;
+  video_codec?: string;
+  audio_codec?: string;
+  sample_rate?: number;
+  channels?: number;
 }
 
 export interface Project {

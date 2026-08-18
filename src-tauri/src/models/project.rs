@@ -64,11 +64,16 @@ pub struct Asset {
     pub file_name: String,
     pub proxy_path: Option<String>,
     pub duration_frames: i64,
+    pub duration_seconds: f64,
     pub width: u32,
     pub height: u32,
     pub fps: f64,
     pub has_audio: bool,
     pub has_video: bool,
+    pub video_codec: Option<String>,
+    pub audio_codec: Option<String>,
+    pub sample_rate: Option<u32>,
+    pub channels: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

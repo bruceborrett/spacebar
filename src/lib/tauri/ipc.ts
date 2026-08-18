@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { Project, Asset, PlaybackStatus } from '../types';
+import type { Project, Asset, PlaybackStatus, MediaMetadata } from '../types';
 
 const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -82,35 +82,71 @@ export async function fetchProjectState(): Promise<Project> {
         file_path: '/samples/Intro_Shot.mp4',
         file_name: 'Intro_Shot.mp4',
         duration_frames: 150,
+        duration_seconds: 5.0,
         width: 1920,
         height: 1080,
         fps: 30,
         has_audio: true,
         has_video: true,
+        video_codec: 'h264',
+        audio_codec: 'aac',
       },
       {
         id: 'asset-2',
         file_path: '/samples/Main_Action.mp4',
         file_name: 'Main_Action.mp4',
         duration_frames: 210,
+        duration_seconds: 7.0,
         width: 1920,
         height: 1080,
         fps: 30,
         has_audio: true,
         has_video: true,
+        video_codec: 'h264',
+        audio_codec: 'aac',
       },
       {
         id: 'asset-3',
         file_path: '/samples/Background_Beat.wav',
         file_name: 'Background_Beat.wav',
         duration_frames: 360,
+        duration_seconds: 12.0,
         width: 0,
         height: 0,
         fps: 30,
         has_audio: true,
         has_video: false,
+        audio_codec: 'pcm',
       },
     ],
+  };
+}
+
+export async function probeMedia(filePath: string): Promise<MediaMetadata> {
+  if (isTauri) {
+    return await invoke<MediaMetadata>('probe_media_file', { filePath });
+  }
+  return {
+    file_path: filePath,
+    file_name: filePath.split('/').pop() || 'media.mp4',
+    format_name: 'mov,mp4',
+    duration_seconds: 10.0,
+    duration_frames: 300,
+    has_video: true,
+    has_audio: true,
+    video: {
+      codec: 'h264',
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      pix_fmt: 'yuv420p',
+      rotation: 0,
+    },
+    audio: {
+      codec: 'aac',
+      sample_rate: 48000,
+      channels: 2,
+    },
   };
 }
 
@@ -123,11 +159,14 @@ export async function importMedia(filePath: string): Promise<Asset> {
     file_path: filePath,
     file_name: filePath.split('/').pop() || 'media.mp4',
     duration_frames: 300,
+    duration_seconds: 10.0,
     width: 1920,
     height: 1080,
     fps: 30,
     has_audio: true,
     has_video: true,
+    video_codec: 'h264',
+    audio_codec: 'aac',
   };
 }
 
@@ -137,3 +176,18 @@ export async function seekTimelineIPC(frame: number): Promise<PlaybackStatus> {
   }
   return { current_frame: frame, is_playing: false, speed: 1.0 };
 }
+
+export async function playTimelineIPC(startFrame: number, speed?: number): Promise<PlaybackStatus> {
+  if (isTauri) {
+    return await invoke<PlaybackStatus>('play_timeline', { startFrame, speed });
+  }
+  return { current_frame: startFrame, is_playing: true, speed: speed || 1.0 };
+}
+
+export async function pauseTimelineIPC(currentFrame: number): Promise<PlaybackStatus> {
+  if (isTauri) {
+    return await invoke<PlaybackStatus>('pause_timeline', { currentFrame });
+  }
+  return { current_frame: currentFrame, is_playing: false, speed: 1.0 };
+}
+

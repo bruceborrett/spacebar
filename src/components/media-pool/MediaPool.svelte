@@ -1,25 +1,72 @@
 <script lang="ts">
   import { projectState } from '../../state/project.svelte';
   import { importMedia } from '../../lib/tauri/ipc';
-  import { Plus, Video, Music, Image, FolderOpen, Clock } from '@lucide/svelte';
+  import { Plus, Video, Music, FolderOpen, Clock } from '@lucide/svelte';
   import { secondsToDuration } from '../../lib/timecode';
 
   let isDraggingOver = $state(false);
+  let fileInputRef = $state<HTMLInputElement | null>(null);
 
-  async function handleImportClick() {
-    // In demo / browser mode, trigger sample import
+  function triggerFilePicker() {
+    if (fileInputRef) {
+      fileInputRef.value = '';
+      fileInputRef.click();
+    } else {
+      handleImportSample();
+    }
+  }
+
+  async function handleFileInputChange(e: Event) {
+    const target = e.target as HTMLInputElement;
+    if (!target.files || target.files.length === 0) return;
+    
+    for (let i = 0; i < target.files.length; i++) {
+      const file = target.files[i];
+      // In Tauri / desktop webview, file path is often exposed or can be passed
+      const filePath = (file as any).path || file.name;
+      const newAsset = await importMedia(filePath);
+      projectState.addAsset(newAsset);
+    }
+  }
+
+  async function handleImportSample() {
     const newAsset = await importMedia(`/media/Clip_${Date.now().toString().slice(-4)}.mp4`);
     projectState.addAsset(newAsset);
+  }
+
+  function handleDrop(e: DragEvent) {
+    e.preventDefault();
+    isDraggingOver = false;
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      for (let i = 0; i < e.dataTransfer.files.length; i++) {
+        const file = e.dataTransfer.files[i];
+        const filePath = (file as any).path || file.name;
+        importMedia(filePath).then((newAsset) => {
+          projectState.addAsset(newAsset);
+        });
+      }
+    } else {
+      handleImportSample();
+    }
   }
 </script>
 
 <div class="media-pool">
+  <input 
+    type="file" 
+    bind:this={fileInputRef} 
+    onchange={handleFileInputChange} 
+    multiple 
+    accept="video/*,audio/*,.mp4,.mov,.mkv,.webm,.wav,.mp3,.aac,.flac" 
+    style="display: none;" 
+  />
+
   <div class="panel-header">
     <div class="title-group">
       <FolderOpen size={14} class="text-accent" />
       <span class="panel-title">Media Pool</span>
     </div>
-    <button class="icon-btn" onclick={handleImportClick} title="Import Media">
+    <button class="icon-btn" onclick={triggerFilePicker} title="Import Media File">
       <Plus size={14} />
     </button>
   </div>
@@ -30,7 +77,7 @@
     class:drag-over={isDraggingOver}
     ondragover={(e) => { e.preventDefault(); isDraggingOver = true; }}
     ondragleave={() => { isDraggingOver = false; }}
-    ondrop={(e) => { e.preventDefault(); isDraggingOver = false; handleImportClick(); }}
+    ondrop={handleDrop}
   >
     {#if projectState.project.assets.length === 0}
       <div class="empty-state">
@@ -39,7 +86,7 @@
         </div>
         <p class="empty-title">No Media Imported</p>
         <p class="empty-sub">Drag & drop video, audio, or image files here</p>
-        <button class="import-cta" onclick={handleImportClick}>
+        <button class="import-cta" onclick={triggerFilePicker}>
           <Plus size={13} />
           <span>Browse Files</span>
         </button>
@@ -62,14 +109,24 @@
             {:else}
               <Music size={20} class="type-icon audio" />
             {/if}
+            {#if asset.video_codec}
+              <span class="codec-tag">{asset.video_codec.toUpperCase()}</span>
+            {:else if asset.audio_codec}
+              <span class="codec-tag">{asset.audio_codec.toUpperCase()}</span>
+            {/if}
             <span class="duration-tag">
               <Clock size={10} />
-              {secondsToDuration(asset.duration_frames / asset.fps)}
+              {secondsToDuration(asset.duration_seconds || (asset.duration_frames / (asset.fps || 30)))}
             </span>
           </div>
           <div class="asset-meta">
             <span class="asset-name" title={asset.file_name}>{asset.file_name}</span>
-            <span class="asset-specs">{asset.width > 0 ? `${asset.width}x${asset.height}` : 'Audio Wave'}</span>
+            <div class="asset-specs-row">
+              <span class="asset-specs">{asset.width > 0 ? `${asset.width}x${asset.height}` : `${asset.sample_rate || 48000}Hz`}</span>
+              {#if asset.fps}
+                <span class="fps-tag">{Math.round(asset.fps)}fps</span>
+              {/if}
+            </div>
           </div>
         </div>
       {/each}
@@ -214,6 +271,20 @@
     position: relative;
   }
 
+  .codec-tag {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    font-size: 8px;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    background: rgba(6, 182, 212, 0.2);
+    color: var(--accent-cyan);
+    border: 1px solid rgba(6, 182, 212, 0.4);
+    padding: 0 4px;
+    border-radius: 2px;
+  }
+
   .duration-tag {
     position: absolute;
     bottom: 4px;
@@ -245,9 +316,25 @@
     text-overflow: ellipsis;
   }
 
+  .asset-specs-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
   .asset-specs {
     font-size: 9px;
     font-family: var(--font-mono);
     color: var(--text-muted);
+  }
+
+  .fps-tag {
+    font-size: 8px;
+    font-family: var(--font-mono);
+    color: var(--accent-primary);
+    background: rgba(99, 102, 241, 0.1);
+    padding: 0 3px;
+    border-radius: 2px;
   }
 </style>

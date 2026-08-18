@@ -27,11 +27,7 @@ pub mod audio {
     pub struct AudioEngine;
 }
 
-pub mod decoder {
-    /// Video demuxer and decoder
-    #[derive(Debug, Default)]
-    pub struct VideoDecoder;
-}
+pub mod decoder;
 
 pub mod export {
     /// Final timeline render and encoder

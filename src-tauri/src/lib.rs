@@ -5,7 +5,7 @@ pub mod models;
 use commands::project::AppState;
 use commands::{
     create_project, get_project_state, import_media_file, pause_timeline, play_timeline,
-    seek_timeline, update_project_state,
+    probe_media_file, seek_timeline, update_project_state,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -18,6 +18,7 @@ pub fn run() {
             create_project,
             update_project_state,
             import_media_file,
+            probe_media_file,
             seek_timeline,
             play_timeline,
             pause_timeline
