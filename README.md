@@ -54,10 +54,27 @@ spacebar/
 
 ### Prerequisites
 
-1. **Node.js:** v18+ or v20+ (along with `pnpm`, `npm`, or `bun`)
+1. **Node.js:** v18+ or v22+ (along with `pnpm`, `npm`, or `bun`)
 2. **Rust & Cargo:** Stable Rust (1.78+) installed via [rustup](https://rustup.rs/)
-3. **FFmpeg Development Libraries:**
-   * **Ubuntu/Debian:** `sudo apt install libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libasound2-dev`
+3. **System Dependencies:**
+   * **Ubuntu 24.04+ (Noble) / Debian 13+:**
+     ```bash
+     sudo apt update && sudo apt install -y \
+       build-essential pkg-config libglib2.0-dev libgtk-3-dev \
+       libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+       patchelf libssl-dev libasound2-dev libavcodec-dev libavformat-dev \
+       libavutil-dev libswscale-dev libswresample-dev
+     ```
+   * **Ubuntu 22.04 (Jammy) / Debian 12:**
+     ```bash
+     sudo apt update && sudo apt install -y \
+       build-essential pkg-config libglib2.0-dev libgtk-3-dev \
+       libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
+       patchelf libssl-dev libasound2-dev libavcodec-dev libavformat-dev \
+       libavutil-dev libswscale-dev libswresample-dev
+     ```
+   * **Fedora:** `sudo dnf install @development-tools webkit2gtk4.1-devel libayatana-appindicator-devel librsvg2-devel alsa-lib-devel ffmpeg-free-devel`
+   * **Arch Linux:** `sudo pacman -S base-devel webkit2gtk-4.1 libayatana-appindicator librsvg alsa-lib ffmpeg`
    * **macOS:** `brew install ffmpeg`
    * **Windows:** Install FFmpeg dev packages via `vcpkg` or pre-built binaries.
 
