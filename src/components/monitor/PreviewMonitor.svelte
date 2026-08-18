@@ -2,7 +2,7 @@
   import { playback } from '../../state/playback.svelte';
   import { projectState } from '../../state/project.svelte';
   import { renderTimelineFrameIPC } from '../../lib/tauri/ipc';
-  import { Play, Pause, SkipBack, SkipForward, Maximize2, Sparkles } from '@lucide/svelte';
+  import { Play, Pause, SkipBack, SkipForward, Maximize2, Sparkles, Zap } from '@lucide/svelte';
 
   let canvasRef = $state<HTMLCanvasElement | null>(null);
   let isFullscreen = $state(false);
@@ -10,6 +10,7 @@
 
   // In-memory image cache for drawn frames to avoid re-creating HTML Image objects
   const imageElementCache = new Map<string, HTMLImageElement>();
+  let offscreenCanvas: HTMLCanvasElement | null = null;
 
   let lastRenderedFrame = -1;
   let renderPending = false;
@@ -52,30 +53,38 @@
       return;
     }
 
+    // Adaptive Scrubbing Downsampler (Phase 2):
+    // When scrub velocity > 15 fps, request half-resolution frames (320x180) for instant rendering
+    const isFast = playback.isFastScrubbing;
+    const reqWidth = isFast ? Math.round(width / 2) : width;
+    const reqHeight = isFast ? Math.round(height / 2) : height;
+
     // Try fetching real native video frame from Rust backend
     try {
-      const rendered = await renderTimelineFrameIPC(currentFrame, width, height);
+      const rendered = await renderTimelineFrameIPC(currentFrame, reqWidth, reqHeight);
 
       if (rendered.has_media && rendered.image_data_base64) {
-        const base64Src = `data:image/raw;base64,${rendered.image_data_base64}`;
-        
-        let img = imageElementCache.get(base64Src);
-        if (!img) {
-          img = new Image();
-          img.src = `data:image/png;base64,${rendered.image_data_base64}`;
-          imageElementCache.set(base64Src, img);
-          if (imageElementCache.size > 80) {
-            const firstKey = imageElementCache.keys().next().value;
-            if (firstKey) imageElementCache.delete(firstKey);
-          }
-        }
-
-        // Draw decoded frame if loaded or decode raw RGBA
         const rawBytes = Uint8Array.from(atob(rendered.image_data_base64), c => c.charCodeAt(0));
         if (rawBytes.length === rendered.width * rendered.height * 4) {
           const clamped = new Uint8ClampedArray(rawBytes.buffer);
           const imgData = new ImageData(clamped, rendered.width, rendered.height);
-          ctx.putImageData(imgData, 0, 0);
+
+          if (rendered.width === width && rendered.height === height) {
+            ctx.putImageData(imgData, 0, 0);
+          } else {
+            // Draw half-res image scaled to canvas
+            if (!offscreenCanvas) {
+              offscreenCanvas = document.createElement('canvas');
+            }
+            offscreenCanvas.width = rendered.width;
+            offscreenCanvas.height = rendered.height;
+            const offCtx = offscreenCanvas.getContext('2d');
+            if (offCtx) {
+              offCtx.putImageData(imgData, 0, 0);
+              ctx.imageSmoothingEnabled = true;
+              ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+            }
+          }
           return;
         }
       }
@@ -98,6 +107,12 @@
     ctx.fillText(activeClip.name, width / 2, height / 2 - 10);
 
     ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.font = '12px "JetBrains Mono", monospace';
+    ctx.fillText(
+      `Frame ${currentFrame} | Trim: ${activeClip.source_in + (currentFrame - activeClip.start_in_timeline)}f`,
+      width / 2,
+      height / 2 + 16
+    );
     ctx.font = '12px "JetBrains Mono", monospace';
     ctx.fillText(
       `Frame ${currentFrame} | Trim: ${activeClip.source_in + (currentFrame - activeClip.start_in_timeline)}f`,
@@ -128,11 +143,12 @@
     }
   }
 
-  // Reactive effect when playhead or project clips change
+  // Reactive effect when playhead, scrub state, or project clips change
   $effect(() => {
     // track dependencies
     const _frame = playback.currentFrame;
     const _tracks = projectState.project.tracks;
+    const _fastScrub = playback.isFastScrubbing;
 
     if (!renderPending) {
       renderPending = true;
@@ -148,7 +164,7 @@
   <div class="monitor-header">
     <div class="monitor-title">
       <span>PROGRAM MONITOR</span>
-      <span class="res-tag">1080p Preview</span>
+      <span class="res-tag">{playback.isFastScrubbing ? '320p Draft' : '1080p Preview'}</span>
     </div>
     <div class="monitor-actions">
       <button class="icon-btn" onclick={toggleFullscreen} title="Full Screen">
@@ -202,9 +218,14 @@
       </button>
     </div>
 
-    <div class="quality-badge">
-      <Sparkles size={12} class="text-cyan" />
-      <span>CPU Optimized (Proxy 540p)</span>
+    <div class="quality-badge" class:fast-scrub={playback.isFastScrubbing}>
+      {#if playback.isFastScrubbing}
+        <Zap size={12} class="text-amber" />
+        <span class="text-amber">Adaptive Scrub (320p)</span>
+      {:else}
+        <Sparkles size={12} class="text-cyan" />
+        <span>CPU Optimized (Proxy 540p)</span>
+      {/if}
     </div>
   </div>
 </div>
@@ -368,5 +389,9 @@
     font-size: 10px;
     color: var(--accent-cyan);
     font-family: var(--font-mono);
+  }
+
+  .quality-badge.fast-scrub {
+    color: var(--accent-amber);
   }
 </style>

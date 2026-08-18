@@ -9,6 +9,9 @@ import {
 export class PlaybackState {
   currentFrame = $state(0);
   isPlaying = $state(false);
+  isScrubbing = $state(false);
+  isFastScrubbing = $state(false);
+  scrubVelocity = $state(0); // in frames per second
   playbackSpeed = $state(1.0);
   zoomLevel = $state(2.5); // pixels per frame
   activeTool = $state<'select' | 'cut' | 'trim'>('select');
@@ -20,6 +23,49 @@ export class PlaybackState {
 
   private animationFrameId: number | null = null;
   private lastTimestamp: number = 0;
+  private lastScrubTime: number = 0;
+  private lastScrubFrame: number = 0;
+  private scrubSettleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  startScrub(initialFrame: number) {
+    this.isScrubbing = true;
+    this.lastScrubTime = performance.now();
+    this.lastScrubFrame = initialFrame;
+    this.seek(initialFrame);
+  }
+
+  updateScrub(frame: number) {
+    const now = performance.now();
+    const dtSeconds = (now - this.lastScrubTime) / 1000;
+    const dFrames = Math.abs(frame - this.lastScrubFrame);
+
+    if (dtSeconds > 0.01) {
+      const velocity = dFrames / dtSeconds;
+      this.scrubVelocity = velocity;
+      // Phase 2: Detect high scrub velocity (> 15 frames per second mouse movement)
+      this.isFastScrubbing = velocity > 15.0;
+      this.lastScrubTime = now;
+      this.lastScrubFrame = frame;
+    }
+
+    this.seek(frame);
+
+    if (this.scrubSettleTimer) clearTimeout(this.scrubSettleTimer);
+    this.scrubSettleTimer = setTimeout(() => {
+      this.isFastScrubbing = false;
+      this.scrubVelocity = 0;
+    }, 120);
+  }
+
+  endScrub() {
+    this.isScrubbing = false;
+    this.isFastScrubbing = false;
+    this.scrubVelocity = 0;
+    if (this.scrubSettleTimer) {
+      clearTimeout(this.scrubSettleTimer);
+      this.scrubSettleTimer = null;
+    }
+  }
 
   async play() {
     if (this.isPlaying) return;

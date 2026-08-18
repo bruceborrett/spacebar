@@ -51,14 +51,14 @@
 
   function handleRulerMouseDown(e: MouseEvent) {
     isScrubbing = true;
-    updatePlayheadFromMouse(e);
+    updatePlayheadFromMouse(e, true);
     window.addEventListener('mousemove', handleWindowMouseMove);
     window.addEventListener('mouseup', handleWindowMouseUp);
   }
 
   function handleWindowMouseMove(e: MouseEvent) {
     if (isScrubbing) {
-      updatePlayheadFromMouse(e);
+      updatePlayheadFromMouse(e, false);
     } else if (draggingClipId) {
       const deltaX = e.clientX - dragStartX;
       const deltaFrames = deltaX / playback.zoomLevel;
@@ -68,19 +68,26 @@
   }
 
   function handleWindowMouseUp() {
-    isScrubbing = false;
+    if (isScrubbing) {
+      isScrubbing = false;
+      playback.endScrub();
+    }
     draggingClipId = null;
     window.removeEventListener('mousemove', handleWindowMouseMove);
     window.removeEventListener('mouseup', handleWindowMouseUp);
   }
 
-  function updatePlayheadFromMouse(e: MouseEvent) {
+  function updatePlayheadFromMouse(e: MouseEvent, isInitial: boolean = false) {
     if (!timelineBodyRef) return;
     const rect = timelineBodyRef.getBoundingClientRect();
     const scrollLeft = timelineBodyRef.scrollLeft;
     const offsetX = e.clientX - rect.left + scrollLeft;
     const frame = Math.max(0, offsetX / playback.zoomLevel);
-    playback.seek(frame);
+    if (isInitial) {
+      playback.startScrub(frame);
+    } else {
+      playback.updateScrub(frame);
+    }
   }
 
   function handleClipClick(e: MouseEvent, clip: Clip) {
@@ -219,6 +226,7 @@
             {#each track.clips as clip (clip.id)}
               {@const asset = projectState.project.assets.find((a) => a.id === clip.asset_id)}
               <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
               <div 
                 class="clip-block" 
                 class:selected={projectState.selectedClipId === clip.id}
