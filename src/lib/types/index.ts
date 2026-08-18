@@ -1,0 +1,65 @@
+export type TrackType = 'video' | 'audio';
+
+export interface ClipTransform {
+  x: number;
+  y: number;
+  scale_x: number;
+  scale_y: number;
+  rotation: number;
+  opacity: number;
+}
+
+export interface Clip {
+  id: string;
+  asset_id: string;
+  name: string;
+  start_in_timeline: number; // In frames
+  duration: number;          // In frames
+  source_in: number;         // Trim start in frames
+  source_out: number;        // Trim end in frames
+  speed: number;
+  volume: number;
+  transform: ClipTransform;
+}
+
+export interface Track {
+  id: string;
+  name: string;
+  track_type: TrackType;
+  index: number;
+  muted: boolean;
+  locked: boolean;
+  volume: number;
+  clips: Clip[];
+}
+
+export interface Asset {
+  id: string;
+  file_path: string;
+  file_name: string;
+  proxy_path?: string;
+  duration_frames: number;
+  width: number;
+  height: number;
+  fps: number;
+  has_audio: boolean;
+  has_video: boolean;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  fps: number;
+  width: number;
+  height: number;
+  sample_rate: number;
+  duration_frames: number;
+  tracks: Track[];
+  assets: Asset[];
+}
+
+export interface PlaybackStatus {
+  current_frame: number;
+  is_playing: boolean;
+  speed: number;
+}

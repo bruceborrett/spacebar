@@ -1,0 +1,54 @@
+use crate::models::Project;
+use std::sync::Mutex;
+use tauri::State;
+
+pub struct AppState {
+    pub current_project: Mutex<Project>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self {
+            current_project: Mutex::new(Project::default()),
+        }
+    }
+}
+
+#[tauri::command]
+pub fn get_project_state(state: State<'_, AppState>) -> Result<Project, String> {
+    let project = state
+        .current_project
+        .lock()
+        .map_err(|e| e.to_string())?
+        .clone();
+    Ok(project)
+}
+
+#[tauri::command]
+pub fn create_project(
+    name: String,
+    fps: f64,
+    width: u32,
+    height: u32,
+    state: State<'_, AppState>,
+) -> Result<Project, String> {
+    let mut proj = state.current_project.lock().map_err(|e| e.to_string())?;
+    *proj = Project {
+        name,
+        fps,
+        width,
+        height,
+        ..Project::default()
+    };
+    Ok(proj.clone())
+}
+
+#[tauri::command]
+pub fn update_project_state(
+    project: Project,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let mut proj = state.current_project.lock().map_err(|e| e.to_string())?;
+    *proj = project;
+    Ok(())
+}

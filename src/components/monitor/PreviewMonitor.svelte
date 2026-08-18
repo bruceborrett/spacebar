@@ -1,0 +1,296 @@
+<script lang="ts">
+  import { playback } from '../../state/playback.svelte';
+  import { projectState } from '../../state/project.svelte';
+  import { Play, Pause, SkipBack, SkipForward, Maximize2, Volume2, Sparkles } from '@lucide/svelte';
+
+  let canvasRef = $state<HTMLCanvasElement | null>(null);
+
+  // Render dummy frame or active clip preview on canvas
+  $effect(() => {
+    if (!canvasRef) return;
+    const ctx = canvasRef.getContext('2d');
+    if (!ctx) return;
+
+    const width = canvasRef.width;
+    const height = canvasRef.height;
+
+    // Clear background
+    ctx.fillStyle = '#0a0a0c';
+    ctx.fillRect(0, 0, width, height);
+
+    // Grid lines for framing
+    ctx.strokeStyle = '#181a20';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(width / 2, 0);
+    ctx.lineTo(width / 2, height);
+    ctx.moveTo(0, height / 2);
+    ctx.lineTo(width, height / 2);
+    ctx.stroke();
+
+    // Check if there is an active clip at the current playhead
+    const currentFrame = playback.currentFrame;
+    let activeClip = null;
+
+    for (const track of projectState.project.tracks) {
+      if (track.track_type === 'video' && !track.muted) {
+        const found = track.clips.find(
+          (c) => currentFrame >= c.start_in_timeline && currentFrame < c.start_in_timeline + c.duration
+        );
+        if (found) {
+          activeClip = found;
+          break;
+        }
+      }
+    }
+
+    if (activeClip) {
+      // Dynamic rendering simulation
+      const hue = (parseInt(activeClip.id.slice(-3), 16) || 210) % 360;
+      ctx.fillStyle = `hsl(${hue}, 60%, 25%)`;
+      ctx.fillRect(40, 30, width - 80, height - 60);
+
+      // Clip Name & Frame Info
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '600 16px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(activeClip.name, width / 2, height / 2 - 10);
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+      ctx.font = '12px "JetBrains Mono", monospace';
+      ctx.fillText(`Frame ${Math.round(currentFrame)} | Trim: ${activeClip.source_in + Math.round(currentFrame - activeClip.start_in_timeline)}f`, width / 2, height / 2 + 16);
+    } else {
+      ctx.fillStyle = '#4b5563';
+      ctx.font = '13px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('NO MEDIA AT PLAYHEAD', width / 2, height / 2);
+    }
+  });
+</script>
+
+<div class="monitor-panel">
+  <div class="monitor-header">
+    <div class="monitor-title">
+      <span>PROGRAM MONITOR</span>
+      <span class="res-tag">1080p Preview</span>
+    </div>
+    <div class="monitor-actions">
+      <button class="icon-btn" title="Full Screen">
+        <Maximize2 size={13} />
+      </button>
+    </div>
+  </div>
+
+  <div class="viewport-container">
+    <div class="viewport-aspect">
+      <canvas 
+        bind:this={canvasRef} 
+        width={640} 
+        height={360}
+        class="preview-canvas"
+      ></canvas>
+    </div>
+  </div>
+
+  <div class="monitor-controls">
+    <div class="timecode-display">
+      <span class="timecode-value">{playback.currentTimecode}</span>
+      <span class="fps-value">/ {Math.round(playback.currentFrame)}f</span>
+    </div>
+
+    <div class="playback-buttons">
+      <button 
+        class="ctrl-btn" 
+        onclick={() => playback.seek(0)}
+        title="Go to Start (Home)"
+      >
+        <SkipBack size={15} />
+      </button>
+      <button 
+        class="ctrl-btn play-btn" 
+        onclick={() => playback.togglePlay()}
+        title="Play / Pause (Space)"
+      >
+        {#if playback.isPlaying}
+          <Pause size={17} />
+        {:else}
+          <Play size={17} />
+        {/if}
+      </button>
+      <button 
+        class="ctrl-btn" 
+        onclick={() => playback.stepForward(1)}
+        title="Next Frame (Right Arrow)"
+      >
+        <SkipForward size={15} />
+      </button>
+    </div>
+
+    <div class="quality-badge">
+      <Sparkles size={12} class="text-cyan" />
+      <span>CPU Optimized (Proxy 540p)</span>
+    </div>
+  </div>
+</div>
+
+<style>
+  .monitor-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border-subtle);
+  }
+
+  .monitor-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 36px;
+    padding: 0 12px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .monitor-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary);
+  }
+
+  .res-tag {
+    font-size: 10px;
+    font-family: var(--font-mono);
+    color: var(--accent-cyan);
+    background: rgba(6, 182, 212, 0.1);
+    padding: 1px 5px;
+    border-radius: 3px;
+  }
+
+  .icon-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  .icon-btn:hover {
+    color: var(--text-primary);
+  }
+
+  .viewport-container {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    background: #090a0d;
+    overflow: hidden;
+  }
+
+  .viewport-aspect {
+    width: 100%;
+    max-width: 680px;
+    aspect-ratio: 16 / 9;
+    background: #000000;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .preview-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: contain;
+  }
+
+  .monitor-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 42px;
+    padding: 0 16px;
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .timecode-display {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .timecode-value {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: 0.05em;
+  }
+
+  .fps-value {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .playback-buttons {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ctrl-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-panel);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .ctrl-btn:hover {
+    color: var(--text-primary);
+    background: var(--bg-surface-hover);
+  }
+
+  .play-btn {
+    width: 34px;
+    height: 34px;
+    background: var(--accent-primary);
+    border: none;
+    color: #ffffff;
+    border-radius: var(--radius-full);
+    box-shadow: 0 0 12px var(--accent-glow);
+  }
+
+  .play-btn:hover {
+    background: var(--accent-primary-hover);
+  }
+
+  .quality-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    color: var(--accent-cyan);
+    font-family: var(--font-mono);
+  }
+</style>

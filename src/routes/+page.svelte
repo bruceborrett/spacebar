@@ -1,0 +1,143 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import Header from '../components/header/Header.svelte';
+  import MediaPool from '../components/media-pool/MediaPool.svelte';
+  import PreviewMonitor from '../components/monitor/PreviewMonitor.svelte';
+  import Inspector from '../components/inspector/Inspector.svelte';
+  import Timeline from '../components/timeline/Timeline.svelte';
+  import AudioMeter from '../components/audio-meter/AudioMeter.svelte';
+  import { projectState } from '../state/project.svelte';
+  import { playback } from '../state/playback.svelte';
+
+  onMount(() => {
+    projectState.init();
+
+    // Global Keyboard Shortcuts
+    function handleKeyDown(e: KeyboardEvent) {
+      // Avoid shortcuts when typing in inputs
+      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
+        return;
+      }
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        playback.togglePlay();
+      } else if (e.code === 'KeyC') {
+        playback.setTool('cut');
+      } else if (e.code === 'KeyV') {
+        playback.setTool('select');
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        playback.stepBackward(e.shiftKey ? 10 : 1);
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        playback.stepForward(e.shiftKey ? 10 : 1);
+      } else if (e.code === 'Delete' || e.code === 'Backspace') {
+        projectState.deleteSelectedClip();
+      } else if (e.code === 'KeyB' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        if (projectState.selectedClipId) {
+          projectState.splitClip(projectState.selectedClipId, playback.currentFrame);
+        }
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  });
+</script>
+
+<svelte:head>
+  <title>Spacebar — Minimal Video Editor</title>
+</svelte:head>
+
+<div class="app-workspace">
+  <!-- Top App Header -->
+  <Header />
+
+  <!-- Main View Area (Top 55%) -->
+  <main class="top-workspace">
+    <!-- Left Pane: Media Pool -->
+    <aside class="left-pane">
+      <MediaPool />
+    </aside>
+
+    <!-- Center Pane: Preview Monitor -->
+    <section class="center-pane">
+      <PreviewMonitor />
+    </section>
+
+    <!-- Right Pane: Inspector & Master Audio Meter -->
+    <aside class="right-pane">
+      <div class="inspector-area">
+        <Inspector />
+      </div>
+      <div class="audio-meter-area">
+        <AudioMeter />
+      </div>
+    </aside>
+  </main>
+
+  <!-- Bottom Area: Timeline (Bottom 45%) -->
+  <footer class="bottom-workspace">
+    <Timeline />
+  </footer>
+</div>
+
+<style>
+  .app-workspace {
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--bg-app);
+  }
+
+  .top-workspace {
+    display: flex;
+    height: 52%;
+    min-height: 260px;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .left-pane {
+    width: 240px;
+    min-width: 200px;
+    max-width: 320px;
+    height: 100%;
+  }
+
+  .center-pane {
+    flex: 1;
+    height: 100%;
+    min-width: 380px;
+  }
+
+  .right-pane {
+    width: 280px;
+    min-width: 240px;
+    max-width: 360px;
+    height: 100%;
+    display: flex;
+    background: var(--bg-panel);
+    border-left: 1px solid var(--border-subtle);
+  }
+
+  .inspector-area {
+    flex: 1;
+    height: 100%;
+  }
+
+  .audio-meter-area {
+    width: 36px;
+    height: 100%;
+  }
+
+  .bottom-workspace {
+    flex: 1;
+    min-height: 200px;
+    overflow: hidden;
+  }
+</style>
