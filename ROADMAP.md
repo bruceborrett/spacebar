@@ -56,21 +56,21 @@ The development of Spacebar is strictly prioritized to solve the hardest technic
 
 ---
 
-## 🟡 Phase 3: Non-Linear Editing & Timeline Interactions (Core Editor)
+## 🟢 Phase 3: Non-Linear Editing & Timeline Interactions (Core Editor)
 *Goal: A responsive, modern timeline workflow for cutting, trimming, and arranging clips.*
 
-- [ ] **3.1 High-Performance Multi-Track Canvas Timeline**
+- [x] **3.1 High-Performance Multi-Track Canvas Timeline**
   - 60fps Canvas-rendered timeline tracks supporting infinite zoom, horizontal panning, and sub-frame snapping.
-- [ ] **3.2 Core Editing Toolset**
+- [x] **3.2 Core Editing Toolset**
   - Selection Tool (`V`): Drag, move, and snap clips across video and audio tracks.
   - Razor Blade / Split Tool (`C` / `Ctrl+B`): Frame-accurate clip cutting.
   - Trim Handles: In/Out trim handles with live preview updates.
   - Ripple Delete (`Shift+Delete`): Remove selected clip and close the timeline gap automatically.
-- [ ] **3.3 Media Pool Drag-and-Drop**
+- [x] **3.3 Media Pool Drag-and-Drop**
   - Direct drag-and-drop from the Media Pool onto timeline tracks with auto-alignment and track type validation.
-- [ ] **3.4 Non-Destructive Undo / Redo Command History**
+- [x] **3.4 Non-Destructive Undo / Redo Command History**
   - Complete transactional command history stack for all timeline modifications (`Ctrl+Z` / `Ctrl+Y`).
-- [ ] **3.5 Track Controls**
+- [x] **3.5 Track Controls**
   - Track add, delete, rename, reorder, mute, solo, and lock states.
 
 ---

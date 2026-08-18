@@ -104,7 +104,7 @@ Guarantee smooth 60fps playback and scrubbing on low-spec computers (dual-core C
 
 ---
 
-### 🟡 Phase 3: Non-Linear Editing & Timeline Interactions
+### 🟢 Phase 3: Non-Linear Editing & Timeline Interactions
 
 #### Objective
 Build a fluid, responsive multi-track editing workspace with standard keyboard shortcuts, clip manipulation, split/trim tools, and unlimited non-destructive undo/redo.
@@ -138,9 +138,9 @@ Build a fluid, responsive multi-track editing workspace with standard keyboard s
   * Implement track mute, solo, and lock toggles.
 
 #### Phase 3 Verification & Acceptance Criteria
-* [ ] Can assemble a 20-clip sequence across multiple tracks smoothly.
-* [ ] Splitting, moving, and trimming clips updates the preview monitor instantly.
-* [ ] `Ctrl+Z` reliably undoes cuts, trims, and moves without corrupting project state.
+* [x] Can assemble a 20-clip sequence across multiple tracks smoothly.
+* [x] Splitting, moving, and trimming clips updates the preview monitor instantly.
+* [x] `Ctrl+Z` reliably undoes cuts, trims, and moves without corrupting project state.
 
 ---
 
@@ -250,9 +250,10 @@ Add title cards, subtitle generation, speed ramping, color correction, and proje
 
 ---
 
-## 🛠️ Next Sprint: Starting Phase 3
+## 🛠️ Next Sprint: Starting Phase 4
+ 
+To begin **Phase 4 (Transforms, Compositing & Audio Mixing)**, the next implementation sprint will:
+1. Implement Transform & visual compositing pipeline (Position, Scale, Rotation, Opacity).
+2. Implement Multi-track audio summing mixer, soft limiter, and volume envelope curves.
+3. Build essential video transition shaders (Cross Dissolve, Dip to Black/White, Wipe/Slide).
 
-To begin **Phase 3 (Non-Linear Editing & Timeline Interactions)**, the next implementation sprint will:
-1. Implement optimized Canvas multi-track timeline renderer in `src/components/timeline/`.
-2. Implement Selection Tool (`V`), Razor Tool (`C` / `Ctrl+B`), Trim In/Out, and Ripple Delete.
-3. Build transactional Undo / Redo Command Pattern history stack.
