@@ -84,9 +84,20 @@ pub fn render_timeline_frame(
     let proj = state.current_project.lock().map_err(|e| e.to_string())?;
 
     // Find the topmost active video clip at current_frame
+    let any_video_solo = proj
+        .tracks
+        .iter()
+        .any(|t| t.track_type == crate::models::TrackType::Video && t.solo);
+
     let mut active_clip = None;
-    for track in &proj.tracks {
-        if track.track_type == crate::models::TrackType::Video && !track.muted {
+    for track in proj.tracks.iter().rev() {
+        if track.track_type == crate::models::TrackType::Video {
+            if any_video_solo && !track.solo {
+                continue;
+            }
+            if track.muted {
+                continue;
+            }
             for clip in &track.clips {
                 if current_frame >= clip.start_in_timeline
                     && current_frame < clip.start_in_timeline + clip.duration

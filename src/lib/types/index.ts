@@ -28,6 +28,7 @@ export interface Track {
   track_type: TrackType;
   index: number;
   muted: boolean;
+  solo: boolean;
   locked: boolean;
   volume: number;
   clips: Clip[];

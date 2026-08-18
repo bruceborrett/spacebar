@@ -2,6 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
   Project,
+  Track,
+  TrackType,
   Asset,
   PlaybackStatus,
   MediaMetadata,
@@ -32,6 +34,7 @@ export async function fetchProjectState(): Promise<Project> {
         track_type: 'video',
         index: 0,
         muted: false,
+        solo: false,
         locked: false,
         volume: 1.0,
         clips: [
@@ -67,6 +70,7 @@ export async function fetchProjectState(): Promise<Project> {
         track_type: 'audio',
         index: 1,
         muted: false,
+        solo: false,
         locked: false,
         volume: 1.0,
         clips: [
@@ -282,6 +286,57 @@ export async function onAudioPeaksReady(callback: (peaks: AudioPeaks) => void): 
   }
   return () => {};
 }
+
+export async function updateProjectStateIPC(project: Project): Promise<void> {
+  if (isTauri) {
+    await invoke('update_project_state', { project });
+  }
+}
+
+export async function addTrackIPC(trackType: TrackType, name?: string): Promise<Track> {
+  if (isTauri) {
+    return await invoke<Track>('add_track', { trackType, name });
+  }
+  return {
+    id: `track-${Date.now()}`,
+    name: name || `${trackType === 'video' ? 'Video' : 'Audio'} Track`,
+    track_type: trackType,
+    index: 0,
+    muted: false,
+    solo: false,
+    locked: false,
+    volume: 1.0,
+    clips: [],
+  };
+}
+
+export async function deleteTrackIPC(trackId: string): Promise<void> {
+  if (isTauri) {
+    await invoke('delete_track', { trackId });
+  }
+}
+
+export async function toggleTrackMuteIPC(trackId: string): Promise<boolean> {
+  if (isTauri) {
+    return await invoke<boolean>('toggle_track_mute', { trackId });
+  }
+  return false;
+}
+
+export async function toggleTrackSoloIPC(trackId: string): Promise<boolean> {
+  if (isTauri) {
+    return await invoke<boolean>('toggle_track_solo', { trackId });
+  }
+  return false;
+}
+
+export async function toggleTrackLockIPC(trackId: string): Promise<boolean> {
+  if (isTauri) {
+    return await invoke<boolean>('toggle_track_lock', { trackId });
+  }
+  return false;
+}
+
 
 
 
