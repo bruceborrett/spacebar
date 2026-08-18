@@ -18,7 +18,7 @@ impl Default for AppState {
     fn default() -> Self {
         Self {
             current_project: Arc::new(Mutex::new(Project::default())),
-            frame_cache: Arc::new(FrameCache::new(60)),
+            frame_cache: Arc::new(FrameCache::default()),
             decoder: Arc::new(VideoDecoder::new()),
             audio_engine: Arc::new(AudioEngine::new(30.0)),
             proxy_generator: Arc::new(ProxyGenerator::default()),

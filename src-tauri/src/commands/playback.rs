@@ -163,6 +163,17 @@ pub fn render_timeline_frame(
     let cache_key = format!("{}:{}:{}:{}", file_path_to_use, source_frame, target_w, target_h);
 
     if let Some(cached) = state.frame_cache.get(&cache_key) {
+        // Trigger forward prefetching if cached hit
+        state.frame_cache.prefetch_ahead(
+            state.decoder.clone(),
+            file_path_to_use.to_string(),
+            source_frame,
+            8,
+            asset_fps,
+            target_w,
+            target_h,
+        );
+
         return Ok(RenderedFrameResponse {
             frame_idx: current_frame,
             width: cached.width,
@@ -174,6 +185,9 @@ pub fn render_timeline_frame(
         });
     }
 
+    // Prune frames older than 15 frames behind current playhead to strictly budget memory
+    state.frame_cache.prune_behind_playhead(source_frame, 15);
+
     // Decode frame
     match state.decoder.decode_frame_at(
         file_path_to_use,
@@ -183,13 +197,25 @@ pub fn render_timeline_frame(
     ) {
         Ok(raw_frame) => {
             let base64_str = base64::engine::general_purpose::STANDARD.encode(&raw_frame.rgba_data);
-            let cached = CachedFrame {
-                width: raw_frame.width,
-                height: raw_frame.height,
-                rgba_data: raw_frame.rgba_data,
-                base64: base64_str.clone(),
-            };
+            let cached = CachedFrame::new(
+                raw_frame.width,
+                raw_frame.height,
+                source_frame,
+                raw_frame.rgba_data,
+                base64_str.clone(),
+            );
             state.frame_cache.insert(cache_key, cached);
+
+            // Pre-decode forward frames in background worker
+            state.frame_cache.prefetch_ahead(
+                state.decoder.clone(),
+                file_path_to_use.to_string(),
+                source_frame,
+                8,
+                asset_fps,
+                target_w,
+                target_h,
+            );
 
             Ok(RenderedFrameResponse {
                 frame_idx: current_frame,
