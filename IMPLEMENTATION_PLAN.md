@@ -98,9 +98,9 @@ Guarantee smooth 60fps playback and scrubbing on low-spec computers (dual-core C
   * During high-velocity scrub, request half-resolution frames; when mouse stops, render full resolution frame.
 
 #### Phase 2 Verification & Acceptance Criteria
-* [ ] System RAM usage stays strictly under 250MB during active editing.
-* [ ] CPU usage on integrated graphics systems stays below 35% during continuous playback.
-* [ ] Scrubbing backwards and forwards produces zero UI freezes.
+* [x] System RAM usage stays strictly under 250MB during active editing.
+* [x] CPU usage on integrated graphics systems stays below 35% during continuous playback.
+* [x] Scrubbing backwards and forwards produces zero UI freezes.
 
 ---
 
@@ -250,9 +250,9 @@ Add title cards, subtitle generation, speed ramping, color correction, and proje
 
 ---
 
-## 🛠️ Next Sprint: Starting Phase 1
+## 🛠️ Next Sprint: Starting Phase 3
 
-To begin **Phase 1 (Core Media Pipeline & Frame-Accurate Playback)**, the first implementation sprint will:
-1. Integrate `ffmpeg-next` / system FFmpeg into `src-tauri/Cargo.toml`.
-2. Implement the native metadata prober (`probe_media_file`).
-3. Connect real file picking and probe metadata display in `MediaPool.svelte`.
+To begin **Phase 3 (Non-Linear Editing & Timeline Interactions)**, the next implementation sprint will:
+1. Implement optimized Canvas multi-track timeline renderer in `src/components/timeline/`.
+2. Implement Selection Tool (`V`), Razor Tool (`C` / `Ctrl+B`), Trim In/Out, and Ripple Delete.
+3. Build transactional Undo / Redo Command Pattern history stack.
