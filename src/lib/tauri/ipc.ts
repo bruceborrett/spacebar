@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke, convertFileSrc } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
   Project,
@@ -13,6 +13,18 @@ import type {
 } from '../types';
 
 const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+export function getAssetMediaUrl(filePath: string): string {
+  if (!filePath) return '';
+  if (isTauri) {
+    try {
+      return convertFileSrc(filePath);
+    } catch {
+      return filePath;
+    }
+  }
+  return filePath;
+}
 
 export async function fetchProjectState(): Promise<Project> {
   if (isTauri) {

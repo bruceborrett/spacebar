@@ -1,10 +1,12 @@
 <script lang="ts">
   import { playback } from '../../state/playback.svelte';
   import { projectState } from '../../state/project.svelte';
-  import { renderTimelineFrameIPC } from '../../lib/tauri/ipc';
+  import { renderTimelineFrameIPC, getAssetMediaUrl } from '../../lib/tauri/ipc';
   import { Play, Pause, SkipBack, SkipForward, Maximize2, Sparkles, Zap } from '@lucide/svelte';
 
   let canvasRef = $state<HTMLCanvasElement | null>(null);
+  let videoPlayerRef = $state<HTMLVideoElement | null>(null);
+  let currentLoadedSrc = $state<string>('');
   let isFullscreen = $state(false);
   let viewportContainerRef = $state<HTMLDivElement | null>(null);
 
@@ -24,7 +26,7 @@
     if (!ctx) return;
 
     const currentFrame = Math.round(playback.currentFrame);
-    if (currentFrame === lastRenderedFrame && !playback.isFastScrubbing) {
+    if (currentFrame === lastRenderedFrame && !playback.isFastScrubbing && !playback.isPlaying) {
       return;
     }
     lastRenderedFrame = currentFrame;
@@ -47,6 +49,9 @@
     }
 
     if (!activeClip) {
+      if (videoPlayerRef && !videoPlayerRef.paused) {
+        videoPlayerRef.pause();
+      }
       // Clear background & draw grid
       ctx.fillStyle = '#0a0a0c';
       ctx.fillRect(0, 0, width, height);
@@ -59,7 +64,45 @@
       return;
     }
 
-    // Check frontend cache for instant 0ms render
+    // Attempt 1: Direct Hardware-Accelerated Video Engine (60fps native GPU decode)
+    const asset = projectState.project.assets.find((a) => a.id === activeClip.asset_id);
+    const mediaPath = asset?.proxy_path || asset?.file_path;
+    const mediaUrl = mediaPath ? getAssetMediaUrl(mediaPath) : '';
+    const assetFps = asset?.fps || 30;
+    const sourceSecs = Math.max(0, ((currentFrame - activeClip.start_in_timeline) * activeClip.speed + activeClip.source_in) / assetFps);
+
+    if (videoPlayerRef && mediaUrl) {
+      if (currentLoadedSrc !== mediaUrl) {
+        currentLoadedSrc = mediaUrl;
+        videoPlayerRef.src = mediaUrl;
+        videoPlayerRef.load();
+      }
+
+      if (playback.isPlaying) {
+        if (videoPlayerRef.paused) {
+          videoPlayerRef.playbackRate = playback.playbackSpeed;
+          videoPlayerRef.currentTime = sourceSecs;
+          videoPlayerRef.play().catch(() => {});
+        }
+        if (videoPlayerRef.readyState >= 2) {
+          ctx.drawImage(videoPlayerRef, 0, 0, width, height);
+          return;
+        }
+      } else {
+        if (!videoPlayerRef.paused) {
+          videoPlayerRef.pause();
+        }
+        if (Math.abs(videoPlayerRef.currentTime - sourceSecs) > 0.03) {
+          videoPlayerRef.currentTime = sourceSecs;
+        }
+        if (videoPlayerRef.readyState >= 2) {
+          ctx.drawImage(videoPlayerRef, 0, 0, width, height);
+          return;
+        }
+      }
+    }
+
+    // Attempt 2: Check frontend in-memory cache for instant 0ms render
     const cachedImg = frontendFrameCache.get(currentFrame);
     if (cachedImg && !playback.isFastScrubbing) {
       if (cachedImg.width === width && cachedImg.height === height) {
@@ -74,7 +117,7 @@
     const reqWidth = isFast ? Math.round(width / 2) : width;
     const reqHeight = isFast ? Math.round(height / 2) : height;
 
-    // Try fetching real native video frame from Rust backend
+    // Attempt 3: Try fetching pre-decoded native video frame from Rust backend
     try {
       const rendered = await renderTimelineFrameIPC(currentFrame, reqWidth, reqHeight);
 
@@ -180,8 +223,9 @@
     const rounded = Math.round(playback.currentFrame);
     const _tracks = projectState.project.tracks;
     const _fastScrub = playback.isFastScrubbing;
+    const _playing = playback.isPlaying;
 
-    if ((rounded !== lastRenderedFrame || _fastScrub) && !renderPending) {
+    if ((rounded !== lastRenderedFrame || _fastScrub || _playing) && !renderPending) {
       renderPending = true;
       requestAnimationFrame(async () => {
         await renderCurrentFrame();
@@ -206,6 +250,14 @@
 
   <div class="viewport-container" bind:this={viewportContainerRef}>
     <div class="viewport-aspect">
+      <video
+        bind:this={videoPlayerRef}
+        style="display: none;"
+        playsinline
+        muted
+        preload="auto"
+        onseeked={() => { if (!playback.isPlaying) renderCurrentFrame(); }}
+      ></video>
       <canvas 
         bind:this={canvasRef} 
         width={640} 
