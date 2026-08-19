@@ -4,7 +4,6 @@
   import { history } from '../../state/history.svelte';
   import {
     ChevronDown,
-    Cloud,
     Undo2,
     Redo2,
     Scissors,
@@ -116,19 +115,11 @@
     </div>
   </div>
 
-  <!-- Right Section: Auto-proxy, Cloud, Avatar, Export Pill -->
+  <!-- Right Section: FPS Status & Export Pill -->
   <div class="right-section">
     <div class="status-indicator" title="Engine: High-Performance Canvas Renderer">
       <span class="pulse-dot"></span>
       <span class="status-text">{projectState.project.fps} FPS</span>
-    </div>
-
-    <button class="icon-pill-btn" title="Cloud Sync Connected">
-      <Cloud size={13} />
-    </button>
-
-    <div class="user-avatar" title="Editor Profile">
-      <div class="avatar-fallback">B</div>
     </div>
 
     <button class="export-btn" title="Export Video Project">
@@ -321,42 +312,6 @@
     font-family: var(--font-mono);
     font-size: 10px;
     font-weight: 600;
-    color: var(--text-secondary);
-  }
-
-  .icon-pill-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    background: var(--bg-surface);
-    border: none;
-    color: var(--text-secondary);
-    border-radius: 50%;
-    cursor: pointer;
-    transition: all 0.15s ease;
-  }
-
-  .icon-pill-btn:hover {
-    background: var(--bg-surface-hover);
-    color: var(--text-primary);
-  }
-
-  .user-avatar {
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    overflow: hidden;
-    background: var(--bg-surface);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .avatar-fallback {
-    font-size: 11px;
-    font-weight: 700;
     color: var(--text-secondary);
   }
 
