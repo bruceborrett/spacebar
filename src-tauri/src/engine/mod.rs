@@ -7,6 +7,8 @@ pub mod proxy;
 
 pub mod audio;
 
+pub mod compositor;
+
 pub mod decoder;
 
 pub mod export {
