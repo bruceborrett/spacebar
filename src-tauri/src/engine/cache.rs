@@ -134,7 +134,7 @@ impl FrameCache {
         target_h: u32,
     ) {
         let cache_clone = self.clone();
-        tokio::task::spawn_blocking(move || {
+        std::thread::spawn(move || {
             let fps = if asset_fps > 0.0 { asset_fps } else { 30.0 };
             for offset in 1..=(count as i64) {
                 let frame_idx = current_frame + offset;

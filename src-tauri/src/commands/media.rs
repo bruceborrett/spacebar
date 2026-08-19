@@ -48,7 +48,7 @@ pub fn generate_proxy_for_asset(
     let file_path = asset.file_path.clone();
     let duration = asset.duration_seconds;
 
-    tokio::task::spawn_blocking(move || {
+    std::thread::spawn(move || {
         let res = proxy_gen.generate_proxy(
             &target_id,
             &file_path,
@@ -149,7 +149,7 @@ pub fn import_media_file(
         let app_handle = app;
         let target_id = asset.id.clone();
         let audio_path = file_path.clone();
-        tokio::task::spawn_blocking(move || {
+        std::thread::spawn(move || {
             if let Ok(peaks) = extract_audio_peaks(&target_id, &audio_path, Some(8000), Some(256)) {
                 let _ = app_handle.emit("audio_peaks_ready", &peaks);
                 let _ = app_handle.emit(&format!("audio-peaks-{}", target_id), &peaks);
