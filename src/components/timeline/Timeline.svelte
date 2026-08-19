@@ -18,7 +18,7 @@
     Music,
   } from '@lucide/svelte';
   import { framesToTimecode } from '../../lib/timecode';
-  import type { Clip, Track, AudioPeaks } from '../../lib/types';
+  import type { Clip, Track, AudioPeaks, Asset } from '../../lib/types';
 
   const TRACK_HEIGHT = 50;
   const RULER_HEIGHT = 28;
@@ -739,6 +739,95 @@
     window.addEventListener('mouseup', handleWindowMouseUp);
   }
 
+  function handleDragOver(e: DragEvent) {
+    e.preventDefault();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  }
+
+  function handleDrop(e: DragEvent) {
+    e.preventDefault();
+    if (!e.dataTransfer || !tracksCanvasRef) return;
+    const rawData = e.dataTransfer.getData('text/plain');
+    if (!rawData) return;
+    try {
+      const asset: Asset = JSON.parse(rawData);
+      if (!asset || !asset.id) return;
+
+      const rect = tracksCanvasRef.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
+
+      const trackIndex = Math.max(
+        0,
+        Math.min(
+          projectState.project.tracks.length - 1,
+          Math.floor((mouseY - RULER_HEIGHT) / TRACK_HEIGHT)
+        )
+      );
+      let targetTrack = projectState.project.tracks[trackIndex];
+
+      const neededType = asset.has_video ? 'video' : 'audio';
+      if (!targetTrack || targetTrack.track_type !== neededType) {
+        targetTrack =
+          projectState.project.tracks.find((t) => t.track_type === neededType && !t.locked) ||
+          targetTrack;
+      }
+
+      if (!targetTrack || targetTrack.locked) return;
+
+      const rawDropFrame = Math.max(0, mouseX / playback.zoomLevel);
+      const clipDuration = asset.duration_frames || 150;
+
+      // Snap dropped clip
+      const { snappedStart } = projectState.snapPosition(
+        rawDropFrame,
+        clipDuration,
+        playback.currentFrame,
+        6 / playback.zoomLevel
+      );
+
+      const newClip: Clip = {
+        id: `clip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        asset_id: asset.id,
+        name: asset.file_name,
+        start_in_timeline: snappedStart,
+        duration: clipDuration,
+        source_in: 0,
+        source_out: clipDuration,
+        speed: 1.0,
+        volume: 1.0,
+        transform: { x: 0, y: 0, scale_x: 1, scale_y: 1, rotation: 0, opacity: 1 },
+      };
+
+      const trackToUse = targetTrack;
+      history.execute({
+        id: `add-clip-${newClip.id}`,
+        description: `Add ${newClip.name}`,
+        execute: () => {
+          trackToUse.clips.push(newClip);
+          projectState.selectClip(newClip.id);
+          projectState.syncBackend();
+        },
+        undo: () => {
+          trackToUse.clips = trackToUse.clips.filter((c) => c.id !== newClip.id);
+          if (projectState.selectedClipId === newClip.id) {
+            projectState.selectClip(null);
+          }
+          projectState.syncBackend();
+        },
+        redo: () => {
+          trackToUse.clips.push(newClip);
+          projectState.selectClip(newClip.id);
+          projectState.syncBackend();
+        },
+      });
+    } catch {
+      // Ignore non-JSON payload
+    }
+  }
+
   onMount(() => {
     const updateDimensions = () => {
       if (scrollContainerRef) {
@@ -913,6 +1002,8 @@
       bind:this={scrollContainerRef}
       onscroll={handleScroll}
       onwheel={handleWheel}
+      ondragover={handleDragOver}
+      ondrop={handleDrop}
       role="region"
       aria-label="Timeline Canvas Tracks Area"
     >

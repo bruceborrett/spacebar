@@ -1,11 +1,60 @@
 <script lang="ts">
   import { projectState } from '../../state/project.svelte';
+  import { playback } from '../../state/playback.svelte';
+  import { history } from '../../state/history.svelte';
   import { importMedia } from '../../lib/tauri/ipc';
   import { Plus, Video, Music, FolderOpen, Clock } from '@lucide/svelte';
   import { secondsToDuration } from '../../lib/timecode';
+  import type { Asset, Clip } from '../../lib/types';
 
   let isDraggingOver = $state(false);
   let fileInputRef = $state<HTMLInputElement | null>(null);
+
+  function addAssetToTimeline(asset: Asset) {
+    const neededType = asset.has_video ? 'video' : 'audio';
+    let targetTrack = projectState.project.tracks.find((t) => t.track_type === neededType && !t.locked);
+    if (!targetTrack) {
+      targetTrack = projectState.addTrack(neededType);
+    }
+    const currentFrame = playback.currentFrame;
+    const clipDuration = asset.duration_frames || 150;
+
+    const newClip: Clip = {
+      id: `clip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      asset_id: asset.id,
+      name: asset.file_name,
+      start_in_timeline: Math.round(currentFrame),
+      duration: clipDuration,
+      source_in: 0,
+      source_out: clipDuration,
+      speed: 1.0,
+      volume: 1.0,
+      transform: { x: 0, y: 0, scale_x: 1, scale_y: 1, rotation: 0, opacity: 1 },
+    };
+
+    const trackToUse = targetTrack;
+    history.execute({
+      id: `add-clip-${newClip.id}`,
+      description: `Add ${newClip.name}`,
+      execute: () => {
+        trackToUse.clips.push(newClip);
+        projectState.selectClip(newClip.id);
+        projectState.syncBackend();
+      },
+      undo: () => {
+        trackToUse.clips = trackToUse.clips.filter((c) => c.id !== newClip.id);
+        if (projectState.selectedClipId === newClip.id) {
+          projectState.selectClip(null);
+        }
+        projectState.syncBackend();
+      },
+      redo: () => {
+        trackToUse.clips.push(newClip);
+        projectState.selectClip(newClip.id);
+        projectState.syncBackend();
+      },
+    });
+  }
 
   function triggerFilePicker() {
     if (fileInputRef) {
@@ -102,6 +151,8 @@
               e.dataTransfer.setData('text/plain', JSON.stringify(asset));
             }
           }}
+          ondblclick={() => addAssetToTimeline(asset)}
+          title="Double-click or drag onto timeline"
         >
           <div class="thumbnail-placeholder">
             {#if asset.has_video}
