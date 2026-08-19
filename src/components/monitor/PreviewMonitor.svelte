@@ -14,7 +14,9 @@
     Volume2,
     VolumeX,
     Zap,
-    Sparkles
+    Sparkles,
+    Film,
+    FileVideo
   } from '@lucide/svelte';
   import { framesToTimecode } from '../../lib/timecode';
   import type { Clip } from '../../lib/types';
@@ -24,6 +26,7 @@
   let viewportContainerRef = $state<HTMLDivElement | null>(null);
   let masterVolume = $state(0.75);
   let selectedAspect = $state('16 : 9');
+  let activeFallbackClip = $state<Clip | null>(null);
 
   // Fast in-memory frame cache
   const frontendFrameCache = new Map<number, ImageData>();
@@ -48,6 +51,25 @@
     return max;
   });
 
+  const currentActiveClip = $derived.by(() => {
+    const currentFrame = Math.round(playback.currentFrame);
+    const anyVideoSolo = projectState.project.tracks.some(
+      (t) => t.track_type === 'video' && t.solo
+    );
+    for (let i = projectState.project.tracks.length - 1; i >= 0; i--) {
+      const track = projectState.project.tracks[i];
+      if (track.track_type === 'video') {
+        if (anyVideoSolo && !track.solo) continue;
+        if (track.muted) continue;
+        const found = track.clips.find(
+          (c) => currentFrame >= c.start_in_timeline && currentFrame < c.start_in_timeline + c.duration
+        );
+        if (found) return found;
+      }
+    }
+    return null;
+  });
+
   const progressRatio = $derived(
     Math.max(0, Math.min(1, playback.currentFrame / (totalDurationFrames || 1)))
   );
@@ -66,30 +88,13 @@
     const width = canvasRef.width;
     const height = canvasRef.height;
 
-    // Check active video clip
-    let activeClip: Clip | null = null;
-    for (const track of projectState.project.tracks) {
-      if (track.track_type === 'video' && !track.muted) {
-        const found = track.clips.find(
-          (c) => currentFrame >= c.start_in_timeline && currentFrame < c.start_in_timeline + c.duration
-        );
-        if (found) {
-          activeClip = found;
-          break;
-        }
-      }
-    }
+    const activeClip = currentActiveClip;
 
     if (!activeClip) {
-      // Sleek minimal fallback preview
-      ctx.fillStyle = '#0a0b0e';
+      activeFallbackClip = null;
+      // Minimal clean dark background
+      ctx.fillStyle = '#06070a';
       ctx.fillRect(0, 0, width, height);
-
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
-      ctx.font = '500 12px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('NO MEDIA AT PLAYHEAD', width / 2, height / 2);
       return;
     }
 
@@ -98,6 +103,7 @@
     if (cachedImg && !playback.isFastScrubbing) {
       if (cachedImg.width === width && cachedImg.height === height) {
         ctx.putImageData(cachedImg, 0, 0);
+        activeFallbackClip = null;
         return;
       }
     }
@@ -145,6 +151,7 @@
               ctx.drawImage(offscreenCanvas, 0, 0, width, height);
             }
           }
+          activeFallbackClip = null;
           return;
         }
       }
@@ -153,17 +160,9 @@
     }
 
     // Fallback graphic for active clip
-    ctx.fillStyle = '#0e1017';
+    activeFallbackClip = activeClip;
+    ctx.fillStyle = '#06070a';
     ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '600 14px Inter, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(activeClip.name, width / 2, height / 2 - 10);
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-    ctx.font = '11px "JetBrains Mono", monospace';
-    ctx.fillText(`Frame ${currentFrame}`, width / 2, height / 2 + 14);
   }
 
   function toggleFullscreen() {
@@ -209,6 +208,23 @@
       height={405}
       class="preview-canvas"
     ></canvas>
+
+    {#if !currentActiveClip}
+      <div class="empty-preview-overlay">
+        <div class="empty-preview-badge">
+          <Film size={14} class="empty-preview-icon" />
+          <span class="empty-preview-text">NO MEDIA AT PLAYHEAD</span>
+        </div>
+      </div>
+    {:else if activeFallbackClip}
+      <div class="empty-preview-overlay">
+        <div class="fallback-preview-card">
+          <FileVideo size={16} class="empty-preview-icon" />
+          <span class="fallback-title">{activeFallbackClip.name}</span>
+          <span class="fallback-frame">Frame {Math.round(playback.currentFrame)}</span>
+        </div>
+      </div>
+    {/if}
   </div>
 
   <!-- Bottom Floating Control Capsule Bar -->
@@ -568,5 +584,84 @@
     inset: 0;
     opacity: 0;
     cursor: pointer;
+  }
+
+  /* Empty / Fallback Preview Overlays */
+  .empty-preview-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .empty-preview-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    background: rgba(18, 20, 26, 0.75);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: var(--radius-full);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+    animation: fadeIn 0.15s ease-out;
+  }
+
+  :global(.empty-preview-icon) {
+    color: var(--text-muted);
+    opacity: 0.7;
+    flex-shrink: 0;
+  }
+
+  .empty-preview-text {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    color: rgba(255, 255, 255, 0.35);
+    user-select: none;
+  }
+
+  .fallback-preview-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 12px 20px;
+    background: rgba(18, 20, 26, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius-md);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+    animation: fadeIn 0.15s ease-out;
+  }
+
+  .fallback-title {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .fallback-frame {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
   }
 </style>
