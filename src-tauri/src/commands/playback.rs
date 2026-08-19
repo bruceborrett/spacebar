@@ -71,6 +71,24 @@ pub fn get_playback_status(state: State<'_, AppState>) -> Result<PlaybackStatus,
     })
 }
 
+#[tauri::command]
+pub fn get_audio_meter_levels(
+    state: State<'_, AppState>,
+) -> Result<crate::engine::audio::AudioMeterLevels, String> {
+    Ok(state.audio_engine.get_meter_levels())
+}
+
+#[tauri::command]
+pub fn set_master_volume(volume: f32, state: State<'_, AppState>) -> Result<f32, String> {
+    state.audio_engine.set_master_volume(volume);
+    Ok(state.audio_engine.get_master_volume())
+}
+
+#[tauri::command]
+pub fn get_master_volume(state: State<'_, AppState>) -> Result<f32, String> {
+    Ok(state.audio_engine.get_master_volume())
+}
+
 fn resolve_asset_path(asset: &crate::models::Asset) -> String {
     let file_path_to_use = if let Some(proxy) = &asset.proxy_path {
         if Path::new(proxy).exists() {

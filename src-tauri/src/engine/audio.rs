@@ -147,6 +147,118 @@ pub fn extract_audio_peaks(
     Ok(peaks)
 }
 
+use crate::models::Clip;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AudioMeterLevels {
+    pub left_db: f32,
+    pub right_db: f32,
+    pub left_peak_hold: f32,
+    pub right_peak_hold: f32,
+}
+
+impl Default for AudioMeterLevels {
+    fn default() -> Self {
+        Self {
+            left_db: -60.0,
+            right_db: -60.0,
+            left_peak_hold: -60.0,
+            right_peak_hold: -60.0,
+        }
+    }
+}
+
+/// Calculates the frame-level audio gain multiplier for a clip, taking into account
+/// base volume, smooth sine fade-in, smooth sine fade-out, and keyframed volume curves.
+pub fn calculate_clip_gain_at_frame(clip: &Clip, frame_offset_in_clip: i64) -> f32 {
+    let base_vol = clip.volume.clamp(0.0, 2.0);
+    if base_vol <= 0.0 {
+        return 0.0;
+    }
+
+    let mut fade_factor = 1.0f32;
+
+    // Smooth sine S-curve fade-in (zero clicks/pops)
+    if clip.fade_in_frames > 0 && frame_offset_in_clip < clip.fade_in_frames {
+        let t = (frame_offset_in_clip.max(0) as f32 / clip.fade_in_frames as f32).clamp(0.0, 1.0);
+        fade_factor *= 0.5 * (1.0 - (std::f32::consts::PI * t).cos());
+    }
+
+    // Smooth sine S-curve fade-out (zero clicks/pops)
+    let clip_end_remaining = clip.duration - frame_offset_in_clip;
+    if clip.fade_out_frames > 0 && clip_end_remaining <= clip.fade_out_frames {
+        let t = (clip_end_remaining.max(0) as f32 / clip.fade_out_frames as f32).clamp(0.0, 1.0);
+        fade_factor *= 0.5 * (1.0 - (std::f32::consts::PI * t).cos());
+    }
+
+    // Volume Keyframes Linear Interpolation
+    let mut keyframe_factor = 1.0f32;
+    if !clip.volume_keyframes.is_empty() {
+        let mut kfs = clip.volume_keyframes.clone();
+        kfs.sort_by_key(|k| k.frame_offset);
+
+        if frame_offset_in_clip <= kfs.first().unwrap().frame_offset {
+            keyframe_factor = kfs.first().unwrap().volume;
+        } else if frame_offset_in_clip >= kfs.last().unwrap().frame_offset {
+            keyframe_factor = kfs.last().unwrap().volume;
+        } else {
+            for i in 0..kfs.len() - 1 {
+                let k0 = &kfs[i];
+                let k1 = &kfs[i + 1];
+                if frame_offset_in_clip >= k0.frame_offset && frame_offset_in_clip <= k1.frame_offset {
+                    let span = (k1.frame_offset - k0.frame_offset).max(1) as f32;
+                    let frac = (frame_offset_in_clip - k0.frame_offset) as f32 / span;
+                    keyframe_factor = k0.volume + frac * (k1.volume - k0.volume);
+                    break;
+                }
+            }
+        }
+    }
+
+    (base_vol * fade_factor * keyframe_factor).clamp(0.0, 2.0)
+}
+
+/// Dynamic soft limiter with smooth asymptotic saturation knee to eliminate digital clipping past 0dBFS.
+#[inline(always)]
+pub fn soft_limit(sample: f32) -> f32 {
+    let threshold = 0.8f32;
+    if sample.abs() <= threshold {
+        sample
+    } else if sample > threshold {
+        threshold + (1.0 - threshold) * ((sample - threshold) / (1.0 - threshold)).tanh()
+    } else {
+        -(threshold + (1.0 - threshold) * ((-sample - threshold) / (1.0 - threshold)).tanh())
+    }
+}
+
+/// Multi-track audio summing mixer applying per-track gain, master volume, and master soft limiter.
+pub fn mix_and_limit_audio_tracks(
+    track_streams: &[&[f32]],
+    track_volumes: &[f32],
+    master_volume: f32,
+) -> Vec<f32> {
+    if track_streams.is_empty() {
+        return Vec::new();
+    }
+
+    let max_len = track_streams.iter().map(|s| s.len()).max().unwrap_or(0);
+    let mut output = vec![0.0f32; max_len];
+
+    for i in 0..max_len {
+        let mut summed = 0.0f32;
+        for (t_idx, stream) in track_streams.iter().enumerate() {
+            if i < stream.len() {
+                let t_vol = track_volumes.get(t_idx).copied().unwrap_or(1.0);
+                summed += stream[i] * t_vol;
+            }
+        }
+        let scaled = summed * master_volume.clamp(0.0, 2.0);
+        output[i] = soft_limit(scaled);
+    }
+
+    output
+}
+
 pub struct PlaybackClock {
     is_playing: AtomicBool,
     start_frame: AtomicI64,
@@ -235,11 +347,15 @@ pub struct AudioEngine {
     pub clock: Arc<PlaybackClock>,
     _stream: Option<Stream>,
     ring_producer: Option<Arc<Mutex<Producer<f32>>>>,
+    pub master_volume: Arc<Mutex<f32>>,
+    pub meter_levels: Arc<Mutex<AudioMeterLevels>>,
 }
 
 impl AudioEngine {
     pub fn new(fps: f64) -> Self {
         let clock = Arc::new(PlaybackClock::new(48000, fps));
+        let master_volume = Arc::new(Mutex::new(1.0f32));
+        let meter_levels = Arc::new(Mutex::new(AudioMeterLevels::default()));
 
         let host = cpal::default_host();
         let device = host.default_output_device();
@@ -252,10 +368,14 @@ impl AudioEngine {
                 let sample_rate = supported_config.sample_rate();
                 let channels = supported_config.channels() as usize;
 
-                let (prod, mut cons) = RingBuffer::<f32>::new((sample_rate * channels as u32).max(1024) as usize);
+                let (prod, mut cons) =
+                    RingBuffer::<f32>::new((sample_rate * channels as u32).max(1024) as usize);
                 producer_arc = Some(Arc::new(Mutex::new(prod)));
 
                 let clock_clone = clock.clone();
+                let m_vol_clone = master_volume.clone();
+                let meter_clone = meter_levels.clone();
+
                 let err_fn = |err| {
                     let s = format!("{}", err);
                     if !s.contains("underrun") && !s.contains("overrun") {
@@ -269,11 +389,46 @@ impl AudioEngine {
                         stream_config,
                         move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
                             let is_playing = clock_clone.is_playing();
-                            for sample in data.iter_mut() {
+                            let m_vol = m_vol_clone.lock().map(|v| *v).unwrap_or(1.0);
+                            let mut max_l = 0.0f32;
+                            let mut max_r = 0.0f32;
+
+                            for (i, sample) in data.iter_mut().enumerate() {
                                 if is_playing {
-                                    *sample = cons.pop().unwrap_or(0.0);
+                                    let raw = cons.pop().unwrap_or(0.0);
+                                    let limited = soft_limit(raw * m_vol);
+                                    *sample = limited;
+                                    let abs_s = limited.abs();
+                                    if i % 2 == 0 {
+                                        if abs_s > max_l {
+                                            max_l = abs_s;
+                                        }
+                                    } else {
+                                        if abs_s > max_r {
+                                            max_r = abs_s;
+                                        }
+                                    }
                                 } else {
                                     *sample = 0.0;
+                                }
+                            }
+
+                            if is_playing {
+                                let l_db = if max_l > 0.00001 {
+                                    (20.0 * max_l.log10()).clamp(-60.0, 3.0)
+                                } else {
+                                    -60.0
+                                };
+                                let r_db = if max_r > 0.00001 {
+                                    (20.0 * max_r.log10()).clamp(-60.0, 3.0)
+                                } else {
+                                    -60.0
+                                };
+                                if let Ok(mut m) = meter_clone.lock() {
+                                    m.left_db = l_db;
+                                    m.right_db = r_db;
+                                    m.left_peak_hold = m.left_peak_hold.max(l_db);
+                                    m.right_peak_hold = m.right_peak_hold.max(r_db);
                                 }
                             }
                         },
@@ -284,9 +439,10 @@ impl AudioEngine {
                         stream_config,
                         move |data: &mut [i16], _: &cpal::OutputCallbackInfo| {
                             let is_playing = clock_clone.is_playing();
+                            let m_vol = m_vol_clone.lock().map(|v| *v).unwrap_or(1.0);
                             for sample in data.iter_mut() {
                                 if is_playing {
-                                    let s = cons.pop().unwrap_or(0.0);
+                                    let s = soft_limit(cons.pop().unwrap_or(0.0) * m_vol);
                                     *sample = (s * i16::MAX as f32) as i16;
                                 } else {
                                     *sample = 0;
@@ -300,9 +456,10 @@ impl AudioEngine {
                         stream_config,
                         move |data: &mut [u16], _: &cpal::OutputCallbackInfo| {
                             let is_playing = clock_clone.is_playing();
+                            let m_vol = m_vol_clone.lock().map(|v| *v).unwrap_or(1.0);
                             for sample in data.iter_mut() {
                                 if is_playing {
-                                    let s = cons.pop().unwrap_or(0.0);
+                                    let s = soft_limit(cons.pop().unwrap_or(0.0) * m_vol);
                                     *sample = ((s * 0.5 + 0.5) * u16::MAX as f32) as u16;
                                 } else {
                                     *sample = u16::MAX / 2;
@@ -331,6 +488,8 @@ impl AudioEngine {
             clock,
             _stream: out_stream,
             ring_producer: producer_arc,
+            master_volume,
+            meter_levels,
         }
     }
 
@@ -340,6 +499,9 @@ impl AudioEngine {
 
     pub fn pause(&self, current_frame: i64) {
         self.clock.pause(current_frame);
+        if let Ok(mut m) = self.meter_levels.lock() {
+            *m = AudioMeterLevels::default();
+        }
     }
 
     pub fn seek(&self, target_frame: i64) {
@@ -358,6 +520,26 @@ impl AudioEngine {
         self.clock.get_speed()
     }
 
+    pub fn set_master_volume(&self, vol: f32) {
+        if let Ok(mut v) = self.master_volume.lock() {
+            *v = vol.clamp(0.0, 2.0);
+        }
+    }
+
+    pub fn get_master_volume(&self) -> f32 {
+        self.master_volume.lock().map(|v| *v).unwrap_or(1.0)
+    }
+
+    pub fn get_meter_levels(&self) -> AudioMeterLevels {
+        if !self.is_playing() {
+            return AudioMeterLevels::default();
+        }
+        self.meter_levels
+            .lock()
+            .map(|m| m.clone())
+            .unwrap_or_default()
+    }
+
     pub fn push_samples(&self, samples: &[f32]) {
         if let Some(prod_mutex) = &self.ring_producer {
             if let Ok(mut prod) = prod_mutex.lock() {
@@ -372,6 +554,7 @@ impl AudioEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::VolumeKeyframe;
     use std::thread::sleep;
     use std::time::Duration;
 
@@ -435,6 +618,122 @@ mod tests {
             let cached = AudioPeaks::load_from_cache("test_asset_audio")
                 .expect("should load peaks from cache");
             assert_eq!(cached.total_peaks, peaks.total_peaks);
+        }
+    }
+
+    #[test]
+    fn test_volume_fade_in_fade_out_sine_curves() {
+        let mut clip = Clip::new("c1".into(), "a1".into(), "AudioClip".into(), 0, 100);
+        clip.volume = 1.0;
+        clip.fade_in_frames = 20;
+        clip.fade_out_frames = 20;
+
+        // Frame 0: Start of fade in -> gain is 0.0
+        let gain_0 = calculate_clip_gain_at_frame(&clip, 0);
+        assert!(gain_0 < 0.001, "Expected ~0 at start of fade in, got {}", gain_0);
+
+        // Frame 10: Midpoint of fade in -> gain ~ 0.5
+        let gain_10 = calculate_clip_gain_at_frame(&clip, 10);
+        assert!((gain_10 - 0.5).abs() < 0.05, "Expected ~0.5 at mid fade in, got {}", gain_10);
+
+        // Frame 20: End of fade in -> gain is 1.0
+        let gain_20 = calculate_clip_gain_at_frame(&clip, 20);
+        assert!((gain_20 - 1.0).abs() < 0.01, "Expected ~1.0 after fade in, got {}", gain_20);
+
+        // Frame 50: In middle of clip -> full volume
+        let gain_50 = calculate_clip_gain_at_frame(&clip, 50);
+        assert_eq!(gain_50, 1.0);
+
+        // Frame 90: Midpoint of fade out -> gain ~ 0.5
+        let gain_90 = calculate_clip_gain_at_frame(&clip, 90);
+        assert!((gain_90 - 0.5).abs() < 0.05, "Expected ~0.5 at mid fade out, got {}", gain_90);
+
+        // Frame 100: End of clip -> gain is 0.0
+        let gain_100 = calculate_clip_gain_at_frame(&clip, 100);
+        assert!(gain_100 < 0.001, "Expected ~0 at end of fade out, got {}", gain_100);
+    }
+
+    #[test]
+    fn test_volume_keyframes_interpolation() {
+        let mut clip = Clip::new("c1".into(), "a1".into(), "AudioClip".into(), 0, 100);
+        clip.volume = 1.0;
+        clip.volume_keyframes = vec![
+            VolumeKeyframe {
+                frame_offset: 10,
+                volume: 0.2,
+            },
+            VolumeKeyframe {
+                frame_offset: 50,
+                volume: 1.0,
+            },
+            VolumeKeyframe {
+                frame_offset: 90,
+                volume: 0.0,
+            },
+        ];
+
+        // Before first keyframe
+        assert_eq!(calculate_clip_gain_at_frame(&clip, 5), 0.2);
+
+        // At first keyframe
+        assert_eq!(calculate_clip_gain_at_frame(&clip, 10), 0.2);
+
+        // Midpoint between 10 and 50 (frame 30) -> 0.2 + 0.5 * (1.0 - 0.2) = 0.6
+        let gain_30 = calculate_clip_gain_at_frame(&clip, 30);
+        assert!((gain_30 - 0.6).abs() < 0.01);
+
+        // At second keyframe
+        assert_eq!(calculate_clip_gain_at_frame(&clip, 50), 1.0);
+
+        // Midpoint between 50 and 90 (frame 70) -> 1.0 - 0.5 * 1.0 = 0.5
+        let gain_70 = calculate_clip_gain_at_frame(&clip, 70);
+        assert!((gain_70 - 0.5).abs() < 0.01);
+
+        // After last keyframe
+        assert_eq!(calculate_clip_gain_at_frame(&clip, 95), 0.0);
+    }
+
+    #[test]
+    fn test_soft_limiter_clipping_protection() {
+        // Signals under 0.8 pass through completely linear
+        assert_eq!(soft_limit(0.0), 0.0);
+        assert_eq!(soft_limit(0.5), 0.5);
+        assert_eq!(soft_limit(-0.5), -0.5);
+        assert_eq!(soft_limit(0.8), 0.8);
+        assert_eq!(soft_limit(-0.8), -0.8);
+
+        // Signals above 0.8 compress smoothly and NEVER exceed 1.0
+        let limited_1 = soft_limit(1.0);
+        assert!(limited_1 > 0.8 && limited_1 < 1.0, "Got {}", limited_1);
+
+        let limited_2 = soft_limit(2.0);
+        assert!(limited_2 > limited_1 && limited_2 < 1.0, "Got {}", limited_2);
+
+        let limited_10 = soft_limit(10.0);
+        assert!(limited_10 > 0.99 && limited_10 <= 1.0, "Got {}", limited_10);
+
+        let limited_neg = soft_limit(-10.0);
+        assert!(limited_neg < -0.99 && limited_neg >= -1.0, "Got {}", limited_neg);
+    }
+
+    #[test]
+    fn test_multi_track_audio_summing() {
+        let stream1 = vec![0.5f32, 0.5, 0.5, 0.5];
+        let stream2 = vec![0.4f32, 0.4, 0.4, 0.4];
+        let track_streams: Vec<&[f32]> = vec![&stream1, &stream2];
+        let track_volumes = vec![1.0f32, 1.0f32];
+
+        // Sum = 0.9, compressed by soft limiter
+        let mixed = mix_and_limit_audio_tracks(&track_streams, &track_volumes, 1.0);
+        assert_eq!(mixed.len(), 4);
+        for &s in &mixed {
+            assert!(s > 0.8 && s < 0.95, "Mixed sample was {}", s);
+        }
+
+        // Test with master volume scale 0.5 -> Sum = 0.45 (linear range <= 0.8)
+        let mixed_half = mix_and_limit_audio_tracks(&track_streams, &track_volumes, 0.5);
+        for &s in &mixed_half {
+            assert!((s - 0.45).abs() < 0.001);
         }
     }
 }
