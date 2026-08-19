@@ -134,12 +134,18 @@
     min-width: 200px;
     max-width: 320px;
     height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
   }
 
   .center-pane {
     flex: 1;
     height: 100%;
     min-width: 380px;
+    min-height: 0;
+    overflow: hidden;
   }
 
   .right-pane {
@@ -147,19 +153,25 @@
     min-width: 240px;
     max-width: 360px;
     height: 100%;
+    min-height: 0;
     display: flex;
     background: var(--bg-panel);
     border-left: 1px solid var(--border-subtle);
+    overflow: hidden;
   }
 
   .inspector-area {
     flex: 1;
     height: 100%;
+    min-height: 0;
+    overflow: hidden;
   }
 
   .audio-meter-area {
     width: 36px;
     height: 100%;
+    min-height: 0;
+    flex-shrink: 0;
   }
 
   .bottom-workspace {

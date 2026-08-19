@@ -128,6 +128,8 @@
     display: flex;
     flex-direction: column;
     height: 100%;
+    min-height: 0;
+    overflow: hidden;
     background: var(--bg-panel);
   }
 
@@ -136,6 +138,8 @@
     align-items: center;
     justify-content: space-between;
     height: 36px;
+    min-height: 36px;
+    flex-shrink: 0;
     padding: 0 12px;
     background: var(--bg-panel);
     border-bottom: 1px solid var(--border-subtle);
@@ -175,7 +179,8 @@
   }
 
   .inspector-content {
-    flex: 1;
+    flex: 1 1 0%;
+    min-height: 0;
     overflow-y: auto;
     padding: 12px;
     display: flex;
