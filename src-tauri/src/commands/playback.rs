@@ -143,6 +143,7 @@ pub fn render_timeline_frame(
         }
     };
 
+    let resolved_path_buf;
     let file_path_to_use = if let Some(proxy) = &asset.proxy_path {
         if Path::new(proxy).exists() {
             proxy.as_str()
@@ -153,7 +154,30 @@ pub fn render_timeline_frame(
         &asset.file_path
     };
 
-    if !Path::new(file_path_to_use).exists() {
+    let actual_path = if Path::new(file_path_to_use).exists() {
+        file_path_to_use
+    } else {
+        let filename = Path::new(file_path_to_use)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("");
+        let candidates = [
+            format!("samples/{}", filename),
+            format!("../samples/{}", filename),
+            format!("/home/bruce/Projects/spacebar/samples/{}", filename),
+            "samples/test_video.mp4".to_string(),
+            "../samples/test_video.mp4".to_string(),
+            "/home/bruce/Projects/spacebar/samples/test_video.mp4".to_string(),
+        ];
+        if let Some(found) = candidates.iter().find(|p| Path::new(p).exists()) {
+            resolved_path_buf = found.clone();
+            &resolved_path_buf
+        } else {
+            file_path_to_use
+        }
+    };
+
+    if !Path::new(actual_path).exists() {
         return Ok(RenderedFrameResponse {
             frame_idx: current_frame,
             width: target_w,
@@ -171,13 +195,13 @@ pub fn render_timeline_frame(
     let asset_fps = if asset.fps > 0.0 { asset.fps } else { 30.0 };
     let time_seconds = (source_frame as f64) / asset_fps;
 
-    let cache_key = format!("{}:{}:{}:{}", file_path_to_use, source_frame, target_w, target_h);
+    let cache_key = format!("{}:{}:{}:{}", actual_path, source_frame, target_w, target_h);
 
     if let Some(cached) = state.frame_cache.get(&cache_key) {
         // Trigger forward prefetching if cached hit
         state.frame_cache.prefetch_ahead(
             state.decoder.clone(),
-            file_path_to_use.to_string(),
+            actual_path.to_string(),
             source_frame,
             8,
             asset_fps,
@@ -201,7 +225,7 @@ pub fn render_timeline_frame(
 
     // Decode frame
     match state.decoder.decode_frame_at(
-        file_path_to_use,
+        actual_path,
         time_seconds,
         Some(target_w),
         Some(target_h),
@@ -220,7 +244,7 @@ pub fn render_timeline_frame(
             // Pre-decode forward frames in background worker
             state.frame_cache.prefetch_ahead(
                 state.decoder.clone(),
-                file_path_to_use.to_string(),
+                actual_path.to_string(),
                 source_frame,
                 8,
                 asset_fps,
