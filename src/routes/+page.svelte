@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import Header from '../components/header/Header.svelte';
+  import CustomTaskbar from '../components/taskbar/CustomTaskbar.svelte';
+  import BottomStatusBar from '../components/taskbar/BottomStatusBar.svelte';
   import MediaPool from '../components/media-pool/MediaPool.svelte';
   import PreviewMonitor from '../components/monitor/PreviewMonitor.svelte';
   import Inspector from '../components/inspector/Inspector.svelte';
@@ -8,6 +9,9 @@
   import { projectState } from '../state/project.svelte';
   import { playback } from '../state/playback.svelte';
   import { history } from '../state/history.svelte';
+  import { toastState } from '../state/toast.svelte';
+  import { toggleFullscreenWindow } from '../lib/tauri/window';
+  import { openFileDialogIPC, importMedia } from '../lib/tauri/ipc';
 
   onMount(() => {
     projectState.init();
@@ -30,6 +34,33 @@
       } else if (isMeta && e.code === 'KeyY') {
         e.preventDefault();
         history.redo();
+      } else if (isMeta && e.code === 'KeyS') {
+        e.preventDefault();
+        projectState.syncBackend();
+        toastState.show('Project saved successfully', 'success', 2000);
+      } else if (isMeta && (e.code === 'KeyO' || e.code === 'KeyI')) {
+        e.preventDefault();
+        openFileDialogIPC().then(async (paths) => {
+          if (paths && paths.length > 0) {
+            for (const p of paths) {
+              const asset = await importMedia(p);
+              projectState.addAsset(asset);
+            }
+            toastState.show(`Imported ${paths.length} file(s)`, 'success', 2000);
+          }
+        }).catch(() => {});
+      } else if (isMeta && (e.code === 'Equal' || e.code === 'NumpadAdd')) {
+        e.preventDefault();
+        playback.setZoom(playback.zoomLevel * 1.25);
+      } else if (isMeta && (e.code === 'Minus' || e.code === 'NumpadSubtract')) {
+        e.preventDefault();
+        playback.setZoom(playback.zoomLevel / 1.25);
+      } else if (isMeta && (e.code === 'Digit0' || e.code === 'Numpad0')) {
+        e.preventDefault();
+        playback.setZoom(2.5);
+      } else if (e.code === 'F11') {
+        e.preventDefault();
+        toggleFullscreenWindow();
       } else if (isMeta && e.code === 'KeyB') {
         e.preventDefault();
         if (projectState.selectedClipId) {
@@ -46,6 +77,7 @@
         playback.setTool('select');
       } else if (e.code === 'KeyN') {
         projectState.snappingEnabled = !projectState.snappingEnabled;
+        toastState.show(`Magnet Snapping ${projectState.snappingEnabled ? 'ON' : 'OFF'}`, 'info', 1500);
       } else if (e.code === 'ArrowLeft') {
         e.preventDefault();
         playback.stepBackward(e.shiftKey ? 10 : 1);
@@ -77,8 +109,8 @@
 </svelte:head>
 
 <div class="app-shell">
-  <!-- Top App Header -->
-  <Header />
+  <!-- Custom Frameless Desktop Taskbar / Titlebar -->
+  <CustomTaskbar />
 
   <!-- Workspace Container with Island Layout -->
   <div class="workspace-grid">
@@ -102,6 +134,9 @@
       <Timeline />
     </div>
   </div>
+
+  <!-- Bottom Workspace Status Bar -->
+  <BottomStatusBar />
 </div>
 
 <style>

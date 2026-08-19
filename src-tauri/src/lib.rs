@@ -4,10 +4,11 @@ pub mod models;
 
 use commands::project::AppState;
 use commands::{
-    add_track, create_project, delete_track, generate_proxy_for_asset, get_audio_peaks,
-    get_playback_status, get_project_state, import_media_file, open_file_dialog, pause_timeline,
-    play_timeline, probe_media_file, render_timeline_frame, seek_timeline, toggle_track_lock,
-    toggle_track_mute, toggle_track_solo, update_project_state,
+    add_track, close_window, create_project, delete_track, generate_proxy_for_asset,
+    get_audio_peaks, get_playback_status, get_project_state, import_media_file, is_window_maximized,
+    minimize_window, open_file_dialog, pause_timeline, play_timeline, probe_media_file,
+    render_timeline_frame, seek_timeline, toggle_fullscreen_window, toggle_maximize_window,
+    toggle_track_lock, toggle_track_mute, toggle_track_solo, update_project_state,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -33,7 +34,12 @@ pub fn run() {
             play_timeline,
             pause_timeline,
             get_playback_status,
-            render_timeline_frame
+            render_timeline_frame,
+            minimize_window,
+            toggle_maximize_window,
+            is_window_maximized,
+            close_window,
+            toggle_fullscreen_window
         ])
         .run(tauri::generate_context!())
         .expect("error while running Spacebar application");
