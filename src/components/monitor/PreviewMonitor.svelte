@@ -3,10 +3,12 @@
   import { projectState } from '../../state/project.svelte';
   import { renderTimelineFrameIPC, getAssetMediaUrl } from '../../lib/tauri/ipc';
   import { Play, Pause, SkipBack, SkipForward, Maximize2, Sparkles, Zap } from '@lucide/svelte';
+  import type { Clip } from '../../lib/types';
 
   let canvasRef = $state<HTMLCanvasElement | null>(null);
   let videoPlayerRef = $state<HTMLVideoElement | null>(null);
   let currentLoadedSrc = $state<string>('');
+  let hasActiveMedia = $state<boolean>(false);
   let isFullscreen = $state(false);
   let viewportContainerRef = $state<HTMLDivElement | null>(null);
 
@@ -19,6 +21,32 @@
 
   let lastRenderedFrame = -1;
   let renderPending = false;
+
+  function handleVideoTimeUpdate() {
+    if (!videoPlayerRef || !playback.isPlaying) return;
+    const currentFrame = Math.round(playback.currentFrame);
+    let activeClip: Clip | null = null;
+    for (const track of projectState.project.tracks) {
+      if (track.track_type === 'video' && !track.muted) {
+        const found = track.clips.find(
+          (c) => currentFrame >= c.start_in_timeline && currentFrame < c.start_in_timeline + c.duration
+        );
+        if (found) {
+          activeClip = found;
+          break;
+        }
+      }
+    }
+    if (activeClip) {
+      const asset = projectState.project.assets.find((a) => a.id === activeClip.asset_id);
+      const fps = asset?.fps || playback.fps || 30;
+      const clipFrame = (videoPlayerRef.currentTime * fps) - activeClip.source_in;
+      const newTimelineFrame = activeClip.start_in_timeline + (clipFrame / activeClip.speed);
+      if (newTimelineFrame >= activeClip.start_in_timeline + activeClip.duration) {
+        playback.currentFrame = activeClip.start_in_timeline + activeClip.duration;
+      }
+    }
+  }
 
   async function renderCurrentFrame() {
     if (!canvasRef) return;
@@ -49,10 +77,12 @@
     }
 
     if (!activeClip) {
+      hasActiveMedia = false;
       if (videoPlayerRef && !videoPlayerRef.paused) {
         videoPlayerRef.pause();
       }
       // Clear background & draw grid
+      ctx.clearRect(0, 0, width, height);
       ctx.fillStyle = '#0a0a0c';
       ctx.fillRect(0, 0, width, height);
       drawFramingGrid(ctx, width, height);
@@ -64,14 +94,15 @@
       return;
     }
 
-    // Attempt 1: Direct Hardware-Accelerated Video Engine (60fps native GPU decode)
+    // Direct LosslessCut-Style HTML5 Video Engine (GPU/Compositor native playback)
     const asset = projectState.project.assets.find((a) => a.id === activeClip.asset_id);
     const mediaPath = asset?.proxy_path || asset?.file_path;
     const mediaUrl = mediaPath ? getAssetMediaUrl(mediaPath) : '';
     const assetFps = asset?.fps || 30;
     const sourceSecs = Math.max(0, ((currentFrame - activeClip.start_in_timeline) * activeClip.speed + activeClip.source_in) / assetFps);
 
-    if (videoPlayerRef && mediaUrl) {
+    if (videoPlayerRef && mediaUrl && asset?.has_video) {
+      hasActiveMedia = true;
       if (currentLoadedSrc !== mediaUrl) {
         currentLoadedSrc = mediaUrl;
         videoPlayerRef.src = mediaUrl;
@@ -84,10 +115,6 @@
           videoPlayerRef.currentTime = sourceSecs;
           videoPlayerRef.play().catch(() => {});
         }
-        if (videoPlayerRef.readyState >= 2) {
-          ctx.drawImage(videoPlayerRef, 0, 0, width, height);
-          return;
-        }
       } else {
         if (!videoPlayerRef.paused) {
           videoPlayerRef.pause();
@@ -95,14 +122,16 @@
         if (Math.abs(videoPlayerRef.currentTime - sourceSecs) > 0.03) {
           videoPlayerRef.currentTime = sourceSecs;
         }
-        if (videoPlayerRef.readyState >= 2) {
-          ctx.drawImage(videoPlayerRef, 0, 0, width, height);
-          return;
-        }
       }
+
+      // Clear overlay canvas so the native video underneath is 100% visible
+      ctx.clearRect(0, 0, width, height);
+      return;
     }
 
-    // Attempt 2: Check frontend in-memory cache for instant 0ms render
+    hasActiveMedia = false;
+
+    // Check frontend in-memory cache for fallback
     const cachedImg = frontendFrameCache.get(currentFrame);
     if (cachedImg && !playback.isFastScrubbing) {
       if (cachedImg.width === width && cachedImg.height === height) {
@@ -112,12 +141,11 @@
     }
 
     // Adaptive Scrubbing Downsampler (Phase 2):
-    // When scrub velocity > 15 fps, request half-resolution frames (320x180) for instant rendering
     const isFast = playback.isFastScrubbing;
     const reqWidth = isFast ? Math.round(width / 2) : width;
     const reqHeight = isFast ? Math.round(height / 2) : height;
 
-    // Attempt 3: Try fetching pre-decoded native video frame from Rust backend
+    // Fallback: Try fetching pre-decoded native video frame from Rust backend
     try {
       const rendered = await renderTimelineFrameIPC(currentFrame, reqWidth, reqHeight);
 
@@ -131,7 +159,6 @@
             sharedBuffer = new Uint8ClampedArray(len);
             sharedImageData = new ImageData(sharedBuffer, rendered.width, rendered.height);
           }
-          // Ultra-fast byte transfer loop (0.8ms vs 50ms)
           for (let i = 0; i < len; i++) {
             sharedBuffer[i] = binStr.charCodeAt(i);
           }
@@ -141,18 +168,15 @@
           if (rendered.width === width && rendered.height === height) {
             ctx.putImageData(imgData, 0, 0);
 
-            // Store in frontend cache
             if (!isFast) {
               if (frontendFrameCache.size >= MAX_FRONTEND_CACHE) {
                 const firstKey = frontendFrameCache.keys().next().value;
                 if (firstKey !== undefined) frontendFrameCache.delete(firstKey);
               }
-              // Clone image data for cache
               const copyBuf = new Uint8ClampedArray(sharedBuffer);
               frontendFrameCache.set(currentFrame, new ImageData(copyBuf, width, height));
             }
           } else {
-            // Draw half-res image scaled to canvas
             if (!offscreenCanvas) {
               offscreenCanvas = document.createElement('canvas');
             }
@@ -252,17 +276,19 @@
     <div class="viewport-aspect">
       <video
         bind:this={videoPlayerRef}
-        style="display: none;"
+        class="preview-video"
+        class:hidden={!hasActiveMedia}
         playsinline
-        muted
+        muted={true}
         preload="auto"
-        onseeked={() => { if (!playback.isPlaying) renderCurrentFrame(); }}
+        ontimeupdate={handleVideoTimeUpdate}
       ></video>
       <canvas 
         bind:this={canvasRef} 
         width={640} 
         height={360}
         class="preview-canvas"
+        class:overlay={hasActiveMedia}
       ></canvas>
     </div>
   </div>
@@ -379,6 +405,7 @@
   }
 
   .viewport-aspect {
+    position: relative;
     width: 100%;
     max-width: 680px;
     aspect-ratio: 16 / 9;
@@ -389,11 +416,32 @@
     border: 1px solid var(--border-subtle);
   }
 
+  .preview-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    background: transparent;
+  }
+
+  .preview-video.hidden {
+    display: none;
+  }
+
   .preview-canvas {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     display: block;
     object-fit: contain;
+  }
+
+  .preview-canvas.overlay {
+    pointer-events: none;
+    background: transparent;
   }
 
   .monitor-controls {
