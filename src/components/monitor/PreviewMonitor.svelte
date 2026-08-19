@@ -92,9 +92,11 @@
           for (let i = 0; i < len; i++) {
             sharedBuffer[i] = binStr.charCodeAt(i);
           }
+          const imgData = sharedImageData;
+          if (!imgData) return;
 
           if (rendered.width === width && rendered.height === height) {
-            ctx.putImageData(sharedImageData, 0, 0);
+            ctx.putImageData(imgData, 0, 0);
 
             // Store in frontend cache
             if (!isFast) {
@@ -115,7 +117,7 @@
             offscreenCanvas.height = rendered.height;
             const offCtx = offscreenCanvas.getContext('2d');
             if (offCtx) {
-              offCtx.putImageData(sharedImageData, 0, 0);
+              offCtx.putImageData(imgData, 0, 0);
               ctx.imageSmoothingEnabled = true;
               ctx.drawImage(offscreenCanvas, 0, 0, width, height);
             }
