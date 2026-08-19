@@ -23,6 +23,7 @@ export class ProjectState {
 
   selectedClipId = $state<string | null>(null);
   selectedTrackId = $state<string | null>(null);
+  selectedAssetId = $state<string | null>(null);
   snappingEnabled = $state<boolean>(true);
   snappingGuideFrame = $state<number | null>(null);
 
@@ -38,6 +39,11 @@ export class ProjectState {
   selectedTrack = $derived.by(() => {
     if (!this.selectedTrackId) return null;
     return this.project.tracks.find((t) => t.id === this.selectedTrackId) || null;
+  });
+
+  selectedAsset = $derived.by(() => {
+    if (!this.selectedAssetId) return null;
+    return this.project.assets.find((a) => a.id === this.selectedAssetId) || null;
   });
 
   async init() {
@@ -104,10 +110,18 @@ export class ProjectState {
   selectClip(clipId: string | null) {
     this.selectedClipId = clipId;
     if (clipId) {
+      this.selectedAssetId = null;
       const info = this.findClipAndTrack(clipId);
       if (info) {
         this.selectedTrackId = info.track.id;
       }
+    }
+  }
+
+  selectAsset(assetId: string | null) {
+    this.selectedAssetId = assetId;
+    if (assetId) {
+      this.selectedClipId = null;
     }
   }
 
@@ -782,6 +796,88 @@ export class ProjectState {
     }
     this.project.assets.push(asset);
     this.syncBackend();
+  }
+
+  getClipsUsingAsset(assetId: string): Clip[] {
+    const clips: Clip[] = [];
+    for (const track of this.project.tracks) {
+      for (const clip of track.clips) {
+        if (clip.asset_id === assetId) {
+          clips.push(clip);
+        }
+      }
+    }
+    return clips;
+  }
+
+  removeAsset(assetId: string, recordHistory: boolean = true) {
+    const assetIndex = this.project.assets.findIndex((a) => a.id === assetId);
+    if (assetIndex === -1) return;
+    const deletedAsset = this.project.assets[assetIndex];
+
+    // Find all clips across tracks that reference this asset
+    const affectedTracksClips: { trackId: string; clips: Clip[] }[] = [];
+    for (const track of this.project.tracks) {
+      if (track.clips.some((c) => c.asset_id === assetId)) {
+        affectedTracksClips.push({
+          trackId: track.id,
+          clips: [...track.clips],
+        });
+      }
+    }
+
+    const removeAction = () => {
+      this.project.assets.splice(assetIndex, 1);
+      for (const track of this.project.tracks) {
+        track.clips = track.clips.filter((c) => c.asset_id !== assetId);
+      }
+      if (this.selectedClip && this.selectedClip.asset_id === assetId) {
+        this.selectedClipId = null;
+      }
+      if (this.selectedAssetId === assetId) {
+        this.selectedAssetId = null;
+      }
+      this.syncBackend();
+    };
+
+    const restoreAction = () => {
+      this.project.assets.splice(assetIndex, 0, deletedAsset);
+      for (const saved of affectedTracksClips) {
+        const track = this.project.tracks.find((t) => t.id === saved.trackId);
+        if (track) {
+          track.clips = [...saved.clips];
+        }
+      }
+      this.selectedAssetId = deletedAsset.id;
+      this.syncBackend();
+    };
+
+    if (recordHistory) {
+      const cmd: Command = {
+        id: `del-asset-${assetId}-${Date.now()}`,
+        description: `Remove Media ${deletedAsset.file_name}`,
+        execute: removeAction,
+        undo: restoreAction,
+        redo: removeAction,
+      };
+      history.execute(cmd);
+    } else {
+      removeAction();
+    }
+  }
+
+  deleteSelectedAsset() {
+    if (!this.selectedAssetId) return;
+    const asset = this.selectedAsset;
+    if (!asset) return;
+    const usedClips = this.getClipsUsingAsset(asset.id);
+    if (usedClips.length > 0) {
+      const confirmed = window.confirm(
+        `"${asset.file_name}" is currently used in ${usedClips.length} clip(s) on the timeline. Removing it will also remove those clips from the timeline.\n\nDo you want to proceed?`
+      );
+      if (!confirmed) return;
+    }
+    this.removeAsset(asset.id);
   }
 }
 

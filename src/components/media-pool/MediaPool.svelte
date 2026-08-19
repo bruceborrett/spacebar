@@ -3,12 +3,35 @@
   import { playback } from '../../state/playback.svelte';
   import { history } from '../../state/history.svelte';
   import { importMedia, openFileDialogIPC } from '../../lib/tauri/ipc';
-  import { Plus, Video, Music, FolderOpen, Clock } from '@lucide/svelte';
+  import { Plus, Video, Music, FolderOpen, Clock, Trash2 } from '@lucide/svelte';
   import { secondsToDuration } from '../../lib/timecode';
   import type { Asset, Clip } from '../../lib/types';
 
   let isDraggingOver = $state(false);
   let fileInputRef = $state<HTMLInputElement | null>(null);
+
+  function handleRemoveAsset(asset: Asset, e?: Event) {
+    if (e) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+    const usedClips = projectState.getClipsUsingAsset(asset.id);
+    if (usedClips.length > 0) {
+      const confirmed = window.confirm(
+        `"${asset.file_name}" is currently used in ${usedClips.length} clip(s) on the timeline. Removing it will also remove those clips from the timeline.\n\nDo you want to proceed?`
+      );
+      if (!confirmed) return;
+    }
+    projectState.removeAsset(asset.id);
+  }
+
+  function handleKeyDown(e: KeyboardEvent) {
+    if (projectState.selectedAssetId && (e.key === 'Delete' || e.key === 'Backspace')) {
+      e.preventDefault();
+      e.stopPropagation();
+      projectState.deleteSelectedAsset();
+    }
+  }
 
   function addAssetToTimeline(asset: Asset) {
     const neededType = asset.has_video ? 'video' : 'audio';
@@ -132,10 +155,19 @@
     </button>
   </div>
 
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions, a11y_no_static_element_interactions -->
   <div 
     class="asset-grid" 
     class:drag-over={isDraggingOver}
+    role="region"
+    aria-label="Media Pool Assets"
+    tabindex="0"
+    onkeydown={handleKeyDown}
+    onclick={(e) => {
+      if (e.target === e.currentTarget) {
+        projectState.selectAsset(null);
+      }
+    }}
     ondragover={(e) => { e.preventDefault(); isDraggingOver = true; }}
     ondragleave={() => { isDraggingOver = false; }}
     ondrop={handleDrop}
@@ -157,7 +189,15 @@
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div 
           class="asset-card" 
+          class:selected={projectState.selectedAssetId === asset.id}
+          role="button"
+          aria-label={asset.file_name}
           draggable="true"
+          tabindex="0"
+          onclick={() => projectState.selectAsset(asset.id)}
+          onkeydown={(e) => {
+            if (e.key === 'Enter') addAssetToTimeline(asset);
+          }}
           ondragstart={(e) => {
             if (e.dataTransfer) {
               e.dataTransfer.setData('text/plain', JSON.stringify(asset));
@@ -191,7 +231,16 @@
             </span>
           </div>
           <div class="asset-meta">
-            <span class="asset-name" title={asset.file_name}>{asset.file_name}</span>
+            <div class="asset-header-row">
+              <span class="asset-name" title={asset.file_name}>{asset.file_name}</span>
+              <button
+                class="asset-delete-btn"
+                onclick={(e) => handleRemoveAsset(asset, e)}
+                title="Remove from Media Pool"
+              >
+                <Trash2 size={11} />
+              </button>
+            </div>
             <div class="asset-specs-row">
               <span class="asset-specs">{asset.width > 0 ? `${asset.width}x${asset.height}` : `${asset.sample_rate || 48000}Hz`}</span>
               {#if asset.fps}
@@ -417,6 +466,45 @@
     gap: 2px;
   }
 
+  .asset-card.selected {
+    border-color: var(--accent-primary);
+    box-shadow: 0 0 0 1px var(--accent-primary);
+  }
+
+  .asset-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .asset-delete-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    opacity: 0;
+    transition: all 0.15s ease;
+    flex-shrink: 0;
+    padding: 0;
+  }
+
+  .asset-card:hover .asset-delete-btn,
+  .asset-card.selected .asset-delete-btn {
+    opacity: 1;
+  }
+
+  .asset-delete-btn:hover {
+    background: rgba(239, 68, 68, 0.2);
+    color: #ef4444;
+  }
+
   .asset-name {
     font-size: 11px;
     font-weight: 500;
@@ -424,6 +512,8 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    flex: 1;
+    min-width: 0;
   }
 
   .asset-specs-row {

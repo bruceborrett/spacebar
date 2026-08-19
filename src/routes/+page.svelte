@@ -59,7 +59,9 @@
         playback.seek(0);
       } else if (e.code === 'Delete' || e.code === 'Backspace') {
         e.preventDefault();
-        if (e.shiftKey) {
+        if (projectState.selectedAssetId) {
+          projectState.deleteSelectedAsset();
+        } else if (e.shiftKey) {
           projectState.rippleDeleteSelectedClip();
         } else {
           projectState.deleteSelectedClip();
