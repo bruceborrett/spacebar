@@ -21,6 +21,9 @@
     if (!ctx) return;
 
     const currentFrame = Math.round(playback.currentFrame);
+    if (currentFrame === lastRenderedFrame && !playback.isFastScrubbing) {
+      return;
+    }
     lastRenderedFrame = currentFrame;
 
     const width = canvasRef.width;
@@ -140,11 +143,11 @@
   // Reactive effect when playhead, scrub state, or project clips change
   $effect(() => {
     // track dependencies
-    const _frame = playback.currentFrame;
+    const rounded = Math.round(playback.currentFrame);
     const _tracks = projectState.project.tracks;
     const _fastScrub = playback.isFastScrubbing;
 
-    if (!renderPending) {
+    if ((rounded !== lastRenderedFrame || _fastScrub) && !renderPending) {
       renderPending = true;
       requestAnimationFrame(async () => {
         await renderCurrentFrame();

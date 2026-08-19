@@ -1,6 +1,7 @@
 use crate::engine::decoder::VideoDecoder;
 use base64::Engine;
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::sync::Mutex;
 
@@ -35,6 +36,7 @@ pub struct FrameCache {
     current_bytes: Mutex<usize>,
     cache: Mutex<HashMap<String, CachedFrame>>,
     order: Mutex<VecDeque<String>>,
+    prefetch_in_flight: Arc<AtomicBool>,
 }
 
 impl Default for FrameCache {
@@ -52,6 +54,7 @@ impl FrameCache {
             current_bytes: Mutex::new(0),
             cache: Mutex::new(HashMap::new()),
             order: Mutex::new(VecDeque::new()),
+            prefetch_in_flight: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -122,7 +125,7 @@ impl FrameCache {
         }
     }
 
-    /// Pre-decode upcoming frames ahead of the current playhead
+    /// Pre-decode upcoming frames ahead of the current playhead in a single batch
     pub fn prefetch_ahead(
         self: &Arc<Self>,
         decoder: Arc<VideoDecoder>,
@@ -133,34 +136,50 @@ impl FrameCache {
         target_w: u32,
         target_h: u32,
     ) {
+        // Prevent concurrent prefetch workers from piling up and pegging CPU
+        if self
+            .prefetch_in_flight
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return;
+        }
+
         let cache_clone = self.clone();
+        let in_flight = self.prefetch_in_flight.clone();
+
         std::thread::spawn(move || {
             let fps = if asset_fps > 0.0 { asset_fps } else { 30.0 };
-            for offset in 1..=(count as i64) {
-                let frame_idx = current_frame + offset;
-                let key = format!("{}:{}:{}:{}", file_path, frame_idx, target_w, target_h);
-                if cache_clone.contains(&key) {
-                    continue;
-                }
+            let start_frame = current_frame + 1;
+            let start_time_secs = (start_frame as f64) / fps;
 
-                let time_secs = (frame_idx as f64) / fps;
-                if let Ok(raw_frame) = decoder.decode_frame_at(
-                    &file_path,
-                    time_secs,
-                    Some(target_w),
-                    Some(target_h),
-                ) {
-                    let base64_str = base64::engine::general_purpose::STANDARD.encode(&raw_frame.rgba_data);
-                    let cached = CachedFrame::new(
-                        raw_frame.width,
-                        raw_frame.height,
-                        frame_idx,
-                        raw_frame.rgba_data,
-                        base64_str,
-                    );
-                    cache_clone.insert(key, cached);
+            // Batch decode all upcoming frames in 1 single fast FFmpeg process
+            if let Ok(frames) = decoder.decode_batch_frames(
+                &file_path,
+                start_time_secs,
+                count,
+                fps,
+                target_w,
+                target_h,
+            ) {
+                for (offset, raw_frame) in frames.into_iter().enumerate() {
+                    let frame_idx = start_frame + (offset as i64);
+                    let key = format!("{}:{}:{}:{}", file_path, frame_idx, target_w, target_h);
+                    if !cache_clone.contains(&key) {
+                        let base64_str = base64::engine::general_purpose::STANDARD.encode(&raw_frame.rgba_data);
+                        let cached = CachedFrame::new(
+                            raw_frame.width,
+                            raw_frame.height,
+                            frame_idx,
+                            raw_frame.rgba_data,
+                            base64_str,
+                        );
+                        cache_clone.insert(key, cached);
+                    }
                 }
             }
+
+            in_flight.store(false, Ordering::SeqCst);
         });
     }
 

@@ -294,6 +294,8 @@ impl VideoDecoder {
 
         let time_formatted = format!("{:.4}", time_seconds.max(0.0));
         let mut args = vec![
+            "-threads".to_string(),
+            "2".to_string(),
             "-ss".to_string(),
             time_formatted,
             "-i".to_string(),
@@ -347,6 +349,8 @@ impl VideoDecoder {
                 // Near EOF fallback: attempt decoding slightly earlier frame
                 let fallback_time = format!("{:.4}", (time_seconds - 0.15).max(0.0));
                 let mut retry_args = vec![
+                    "-threads".to_string(),
+                    "2".to_string(),
                     "-ss".to_string(),
                     fallback_time,
                     "-i".to_string(),
@@ -391,6 +395,74 @@ impl VideoDecoder {
             pts_seconds: time_seconds,
             rgba_data,
         })
+    }
+
+    /// Decodes a consecutive batch of frames in a single FFmpeg process stream for low-CPU prefetching.
+    pub fn decode_batch_frames(
+        &self,
+        file_path: &str,
+        start_time_seconds: f64,
+        frame_count: usize,
+        fps: f64,
+        target_width: u32,
+        target_height: u32,
+    ) -> Result<Vec<RawFrameData>, String> {
+        let path = Path::new(file_path);
+        if !path.exists() || frame_count == 0 || target_width == 0 || target_height == 0 {
+            return Ok(Vec::new());
+        }
+
+        let time_formatted = format!("{:.4}", start_time_seconds.max(0.0));
+        let scale_filter = format!("scale={}:{}", target_width, target_height);
+        let args = vec![
+            "-threads".to_string(),
+            "2".to_string(),
+            "-ss".to_string(),
+            time_formatted,
+            "-i".to_string(),
+            file_path.to_string(),
+            "-vframes".to_string(),
+            frame_count.to_string(),
+            "-vf".to_string(),
+            scale_filter,
+            "-f".to_string(),
+            "rawvideo".to_string(),
+            "-pix_fmt".to_string(),
+            "rgba".to_string(),
+            "pipe:1".to_string(),
+        ];
+
+        let output = Command::new("ffmpeg")
+            .args(&args)
+            .output()
+            .map_err(|e| format!("Failed to execute ffmpeg batch decoding: {}", e))?;
+
+        let frame_size = (target_width * target_height * 4) as usize;
+        if frame_size == 0 || output.stdout.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let mut frames = Vec::new();
+        let total_bytes = output.stdout.len();
+        let mut offset = 0;
+        let mut idx = 0;
+
+        while offset + frame_size <= total_bytes {
+            let chunk = output.stdout[offset..offset + frame_size].to_vec();
+            let pts = start_time_seconds + (idx as f64 / fps.max(1.0));
+            let frame_idx = (pts * fps.max(1.0)).round() as i64;
+            frames.push(RawFrameData {
+                width: target_width,
+                height: target_height,
+                frame_idx,
+                pts_seconds: pts,
+                rgba_data: chunk,
+            });
+            offset += frame_size;
+            idx += 1;
+        }
+
+        Ok(frames)
     }
 }
 
