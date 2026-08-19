@@ -2,7 +2,7 @@
   import { projectState } from '../../state/project.svelte';
   import { playback } from '../../state/playback.svelte';
   import { history } from '../../state/history.svelte';
-  import { importMedia } from '../../lib/tauri/ipc';
+  import { importMedia, openFileDialogIPC } from '../../lib/tauri/ipc';
   import { Plus, Video, Music, FolderOpen, Clock } from '@lucide/svelte';
   import { secondsToDuration } from '../../lib/timecode';
   import type { Asset, Clip } from '../../lib/types';
@@ -56,7 +56,20 @@
     });
   }
 
-  function triggerFilePicker() {
+  async function triggerFilePicker() {
+    try {
+      const selected = await openFileDialogIPC();
+      if (selected && selected.length > 0) {
+        for (const filePath of selected) {
+          const newAsset = await importMedia(filePath);
+          projectState.addAsset(newAsset);
+        }
+        return;
+      }
+    } catch {
+      // Fallback to HTML input
+    }
+
     if (fileInputRef) {
       fileInputRef.value = '';
       fileInputRef.click();
@@ -71,7 +84,6 @@
     
     for (let i = 0; i < target.files.length; i++) {
       const file = target.files[i];
-      // In Tauri / desktop webview, file path is often exposed or can be passed
       const filePath = (file as any).path || file.name;
       const newAsset = await importMedia(filePath);
       projectState.addAsset(newAsset);
@@ -79,7 +91,7 @@
   }
 
   async function handleImportSample() {
-    const newAsset = await importMedia(`/media/Clip_${Date.now().toString().slice(-4)}.mp4`);
+    const newAsset = await importMedia('samples/test_video.mp4');
     projectState.addAsset(newAsset);
   }
 

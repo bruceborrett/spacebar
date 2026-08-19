@@ -8,6 +8,26 @@ use tauri::{Emitter, State};
 use uuid::Uuid;
 
 #[tauri::command]
+pub async fn open_file_dialog() -> Result<Vec<String>, String> {
+    let files = rfd::AsyncFileDialog::new()
+        .add_filter(
+            "Media Files",
+            &["mp4", "mov", "mkv", "webm", "avi", "wav", "mp3", "aac", "flac"],
+        )
+        .set_title("Select Media Files")
+        .pick_files()
+        .await;
+
+    match files {
+        Some(handles) => Ok(handles
+            .into_iter()
+            .map(|h| h.path().to_string_lossy().to_string())
+            .collect()),
+        None => Ok(Vec::new()),
+    }
+}
+
+#[tauri::command]
 pub fn probe_media_file(file_path: String) -> Result<MediaMetadata, String> {
     decoder::probe_media_file(&file_path)
 }

@@ -5,8 +5,8 @@ pub mod models;
 use commands::project::AppState;
 use commands::{
     add_track, create_project, delete_track, generate_proxy_for_asset, get_audio_peaks,
-    get_playback_status, get_project_state, import_media_file, pause_timeline, play_timeline,
-    probe_media_file, render_timeline_frame, seek_timeline, toggle_track_lock,
+    get_playback_status, get_project_state, import_media_file, open_file_dialog, pause_timeline,
+    play_timeline, probe_media_file, render_timeline_frame, seek_timeline, toggle_track_lock,
     toggle_track_mute, toggle_track_solo, update_project_state,
 };
 
@@ -24,6 +24,7 @@ pub fn run() {
             toggle_track_mute,
             toggle_track_solo,
             toggle_track_lock,
+            open_file_dialog,
             import_media_file,
             probe_media_file,
             get_audio_peaks,

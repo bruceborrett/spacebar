@@ -163,6 +163,13 @@ export async function probeMedia(filePath: string): Promise<MediaMetadata> {
   };
 }
 
+export async function openFileDialogIPC(): Promise<string[]> {
+  if (isTauri) {
+    return await invoke<string[]>('open_file_dialog');
+  }
+  return [];
+}
+
 export async function importMedia(filePath: string): Promise<Asset> {
   if (isTauri) {
     return await invoke<Asset>('import_media_file', { filePath });
