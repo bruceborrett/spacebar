@@ -37,16 +37,19 @@
   let viewportHeight = $state(300);
 
   // Interaction State
-  type DragMode = 'none' | 'scrub' | 'move' | 'trim-in' | 'trim-out';
-  let dragMode = $state<DragMode>('none');
+  let dragMode = $state<
+    'none' | 'scrub' | 'move' | 'trim-in' | 'trim-out' | 'fade-in' | 'fade-out'
+  >('none');
   let activeDragClipId = $state<string | null>(null);
-  let dragStartMouseX = $state(0);
-  let dragStartMouseY = $state(0);
-  let dragStartClipStartFrame = $state(0);
-  let dragStartClipDuration = $state(0);
-  let dragStartClipSourceIn = $state(0);
-  let dragStartClipSourceOut = $state(0);
+  let dragStartMouseX = 0;
+  let dragStartMouseY = 0;
+  let dragStartClipStartFrame = 0;
+  let dragStartClipDuration = 0;
+  let dragStartClipSourceIn = 0;
+  let dragStartClipSourceOut = 0;
   let dragStartTrackId = $state<string | null>(null);
+  let dragStartFadeIn = 0;
+  let dragStartFadeOut = 0;
   let hoverCutFrame = $state<number | null>(null);
   let hoverCursor = $state<'default' | 'ew-resize' | 'crosshair' | 'grab' | 'grabbing'>('default');
 
@@ -290,6 +293,49 @@
       ctx.restore();
     }
 
+    // Video Transitions Indicators
+    if (trackType === 'video') {
+      if (clip.transition_in) {
+        const inW = Math.min(clipW * 0.45, (clip.transition_in.duration_frames || 15) * zoom);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(clipX, clipY);
+        ctx.lineTo(clipX + inW, clipY);
+        ctx.lineTo(clipX, clipY + clipH);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.font = '700 8px Inter, sans-serif';
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillText('IN', clipX + 4, clipY + 12);
+        ctx.restore();
+      }
+
+      if (clip.transition_out) {
+        const outW = Math.min(clipW * 0.45, (clip.transition_out.duration_frames || 15) * zoom);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(clipX + clipW, clipY);
+        ctx.lineTo(clipX + clipW - outW, clipY + clipH);
+        ctx.lineTo(clipX + clipW, clipY + clipH);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.font = '700 8px Inter, sans-serif';
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillText('OUT', clipX + clipW - 20, clipY + 12);
+        ctx.restore();
+      }
+    }
+
     // Draw Waveform for Audio Clips
     if (trackType === 'audio') {
       const waveX = clipX + 12;
@@ -297,7 +343,7 @@
       const waveY = clipY + clipH / 2;
 
       ctx.save();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
 
       const barCount = Math.floor(waveW / 4);
       for (let b = 0; b < barCount; b++) {
@@ -306,6 +352,59 @@
         ctx.beginPath();
         ctx.roundRect(bx, waveY - h, 2, h * 2, 1);
         ctx.fill();
+      }
+      ctx.restore();
+
+      // Audio Volume Envelope Curve & Fade Handles
+      const vol = Math.max(0, Math.min(2, clip.volume ?? 1.0));
+      const volY = clipY + clipH - (vol / 2.0) * (clipH - 14) - 7;
+      const fadeInW = Math.min(clipW / 2, (clip.fade_in_frames || 0) * zoom);
+      const fadeOutW = Math.min(clipW / 2, (clip.fade_out_frames || 0) * zoom);
+
+      ctx.save();
+      // Draw smooth envelope curve
+      ctx.beginPath();
+      ctx.moveTo(clipX, clipY + clipH - 7);
+      if (fadeInW > 0) {
+        ctx.quadraticCurveTo(clipX + fadeInW * 0.5, volY, clipX + fadeInW, volY);
+      } else {
+        ctx.lineTo(clipX, volY);
+      }
+      ctx.lineTo(clipX + clipW - fadeOutW, volY);
+      if (fadeOutW > 0) {
+        ctx.quadraticCurveTo(clipX + clipW - fadeOutW * 0.5, volY, clipX + clipW, clipY + clipH - 7);
+      } else {
+        ctx.lineTo(clipX + clipW, volY);
+      }
+
+      ctx.strokeStyle = isSelected ? '#38bdf8' : 'rgba(56, 189, 248, 0.7)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Envelope Shaded Area
+      ctx.lineTo(clipX + clipW, clipY + clipH);
+      ctx.lineTo(clipX, clipY + clipH);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+      ctx.fill();
+
+      // Fade Handles if Selected
+      if (isSelected) {
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 1;
+
+        // Fade in handle dot
+        ctx.beginPath();
+        ctx.arc(clipX + fadeInW, volY, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Fade out handle dot
+        ctx.beginPath();
+        ctx.arc(clipX + clipW - fadeOutW, volY, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       }
       ctx.restore();
     }
@@ -386,9 +485,37 @@
     dragStartClipSourceIn = clip.source_in;
     dragStartClipSourceOut = clip.source_out;
     dragStartTrackId = track.id;
+    dragStartFadeIn = clip.fade_in_frames || 0;
+    dragStartFadeOut = clip.fade_out_frames || 0;
 
     const clipPixelX = clip.start_in_timeline * playback.zoomLevel;
     const clipPixelW = clip.duration * playback.zoomLevel;
+
+    // Check fade handle hits on audio tracks
+    if (track.track_type === 'audio') {
+      const laneY = RULER_HEIGHT + trackIndex * TRACK_HEIGHT;
+      const clipH = TRACK_HEIGHT - 10;
+      const clipY = laneY + 5;
+      const vol = Math.max(0, Math.min(2, clip.volume ?? 1.0));
+      const volY = clipY + clipH - (vol / 2.0) * (clipH - 14) - 7;
+      const fadeInW = Math.min(clipPixelW / 2, (clip.fade_in_frames || 0) * playback.zoomLevel);
+      const fadeOutW = Math.min(clipPixelW / 2, (clip.fade_out_frames || 0) * playback.zoomLevel);
+
+      const hitInHandle = Math.hypot(mouseX - (clipPixelX + fadeInW), mouseY - volY) <= 12;
+      const hitOutHandle = Math.hypot(mouseX - (clipPixelX + clipPixelW - fadeOutW), mouseY - volY) <= 12;
+
+      if (hitInHandle) {
+        dragMode = 'fade-in';
+        window.addEventListener('mousemove', handleWindowMouseMove);
+        window.addEventListener('mouseup', handleWindowMouseUp);
+        return;
+      } else if (hitOutHandle) {
+        dragMode = 'fade-out';
+        window.addEventListener('mousemove', handleWindowMouseMove);
+        window.addEventListener('mouseup', handleWindowMouseUp);
+        return;
+      }
+    }
 
     if (mouseX <= clipPixelX + TRIM_HANDLE_WIDTH) {
       dragMode = 'trim-in';
@@ -438,6 +565,25 @@
       if (clip) {
         const clipPixelX = clip.start_in_timeline * playback.zoomLevel;
         const clipPixelW = clip.duration * playback.zoomLevel;
+
+        if (track.track_type === 'audio') {
+          const laneY = RULER_HEIGHT + trackIndex * TRACK_HEIGHT;
+          const clipH = TRACK_HEIGHT - 10;
+          const clipY = laneY + 5;
+          const vol = Math.max(0, Math.min(2, clip.volume ?? 1.0));
+          const volY = clipY + clipH - (vol / 2.0) * (clipH - 14) - 7;
+          const fadeInW = Math.min(clipPixelW / 2, (clip.fade_in_frames || 0) * playback.zoomLevel);
+          const fadeOutW = Math.min(clipPixelW / 2, (clip.fade_out_frames || 0) * playback.zoomLevel);
+
+          if (
+            Math.hypot(mouseX - (clipPixelX + fadeInW), mouseY - volY) <= 8 ||
+            Math.hypot(mouseX - (clipPixelX + clipPixelW - fadeOutW), mouseY - volY) <= 8
+          ) {
+            hoverCursor = 'ew-resize';
+            hoverCutFrame = null;
+            return;
+          }
+        }
 
         if (mouseX <= clipPixelX + TRIM_HANDLE_WIDTH || mouseX >= clipPixelX + clipPixelW - TRIM_HANDLE_WIDTH) {
           hoverCursor = 'ew-resize';
@@ -517,6 +663,24 @@
 
       projectState.trimClip(activeDragClipId, 'out', snappedStart, false);
       playback.seek(snappedStart);
+    } else if (dragMode === 'fade-in' && activeDragClipId) {
+      const deltaX = e.clientX - dragStartMouseX;
+      const deltaFrames = deltaX / playback.zoomLevel;
+      const proposed = Math.max(0, Math.min(dragStartClipDuration / 2, Math.round(dragStartFadeIn + deltaFrames)));
+      const found = projectState.findClipAndTrack(activeDragClipId);
+      if (found) {
+        found.clip.fade_in_frames = proposed;
+        projectState.syncBackend();
+      }
+    } else if (dragMode === 'fade-out' && activeDragClipId) {
+      const deltaX = dragStartMouseX - e.clientX;
+      const deltaFrames = deltaX / playback.zoomLevel;
+      const proposed = Math.max(0, Math.min(dragStartClipDuration / 2, Math.round(dragStartFadeOut + deltaFrames)));
+      const found = projectState.findClipAndTrack(activeDragClipId);
+      if (found) {
+        found.clip.fade_out_frames = proposed;
+        projectState.syncBackend();
+      }
     }
   }
 
@@ -548,6 +712,36 @@
               },
             });
           }
+        }
+      }
+    } else if ((dragMode === 'fade-in' || dragMode === 'fade-out') && activeDragClipId) {
+      const found = projectState.findClipAndTrack(activeDragClipId);
+      if (found) {
+        const { clip } = found;
+        const oldIn = dragStartFadeIn;
+        const oldOut = dragStartFadeOut;
+        const newIn = clip.fade_in_frames || 0;
+        const newOut = clip.fade_out_frames || 0;
+        if (oldIn !== newIn || oldOut !== newOut) {
+          history.execute({
+            id: `fade-${clip.id}-${Date.now()}`,
+            description: `Adjust Fades for ${clip.name}`,
+            execute: () => {
+              clip.fade_in_frames = newIn;
+              clip.fade_out_frames = newOut;
+              projectState.syncBackend();
+            },
+            undo: () => {
+              clip.fade_in_frames = oldIn;
+              clip.fade_out_frames = oldOut;
+              projectState.syncBackend();
+            },
+            redo: () => {
+              clip.fade_in_frames = newIn;
+              clip.fade_out_frames = newOut;
+              projectState.syncBackend();
+            },
+          });
         }
       }
     }
