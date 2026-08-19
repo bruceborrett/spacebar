@@ -8,7 +8,31 @@ pub enum TrackType {
     Audio,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct VolumeKeyframe {
+    pub frame_offset: i64, // Relative to clip start in frames
+    pub volume: f32,       // 0.0 to 2.0 (1.0 = 100%)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum TransitionType {
+    CrossDissolve,
+    DipToBlack,
+    DipToWhite,
+    WipeLeft,
+    WipeRight,
+    SlideLeft,
+    SlideRight,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Transition {
+    pub transition_type: TransitionType,
+    pub duration_frames: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ClipTransform {
     pub x: f32,
     pub y: f32,
@@ -42,7 +66,39 @@ pub struct Clip {
     pub source_out: i64,        // trim end in frames
     pub speed: f32,
     pub volume: f32,
+    #[serde(default)]
+    pub fade_in_frames: i64,
+    #[serde(default)]
+    pub fade_out_frames: i64,
+    #[serde(default)]
+    pub volume_keyframes: Vec<VolumeKeyframe>,
     pub transform: ClipTransform,
+    #[serde(default)]
+    pub transition_in: Option<Transition>,
+    #[serde(default)]
+    pub transition_out: Option<Transition>,
+}
+
+impl Clip {
+    pub fn new(id: String, asset_id: String, name: String, start_in_timeline: i64, duration: i64) -> Self {
+        Self {
+            id,
+            asset_id,
+            name,
+            start_in_timeline,
+            duration,
+            source_in: 0,
+            source_out: duration,
+            speed: 1.0,
+            volume: 1.0,
+            fade_in_frames: 0,
+            fade_out_frames: 0,
+            volume_keyframes: Vec::new(),
+            transform: ClipTransform::default(),
+            transition_in: None,
+            transition_out: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -631,7 +631,12 @@
         source_out: clipDuration,
         speed: 1.0,
         volume: 1.0,
+        fade_in_frames: 0,
+        fade_out_frames: 0,
+        volume_keyframes: [],
         transform: { x: 0, y: 0, scale_x: 1, scale_y: 1, rotation: 0, opacity: 1 },
+        transition_in: null,
+        transition_out: null,
       };
 
       const trackToUse = targetTrack;

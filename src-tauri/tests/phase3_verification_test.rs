@@ -70,7 +70,12 @@ fn test_phase3_multi_track_20_clip_assembly() {
                 source_out: duration,
                 speed: 1.0,
                 volume: 1.0,
+                fade_in_frames: 0,
+                fade_out_frames: 0,
+                volume_keyframes: Vec::new(),
                 transform: ClipTransform::default(),
+                transition_in: None,
+                transition_out: None,
             };
             current_timeline_pos += duration + 10; // 10-frame transition gap
             track.clips.push(clip);
@@ -106,6 +111,9 @@ fn test_phase3_razor_split_and_trim_preservation() {
         source_out: 250,
         speed: 1.0,
         volume: 0.9,
+        fade_in_frames: 0,
+        fade_out_frames: 0,
+        volume_keyframes: Vec::new(),
         transform: ClipTransform {
             x: 10.0,
             y: -5.0,
@@ -114,6 +122,8 @@ fn test_phase3_razor_split_and_trim_preservation() {
             rotation: 0.0,
             opacity: 0.95,
         },
+        transition_in: None,
+        transition_out: None,
     };
 
     // Razor cut at timeline frame 180 (80 frames into the clip)
@@ -136,7 +146,12 @@ fn test_phase3_razor_split_and_trim_preservation() {
         source_out: original_clip.source_in + first_duration,
         speed: original_clip.speed,
         volume: original_clip.volume,
+        fade_in_frames: original_clip.fade_in_frames,
+        fade_out_frames: original_clip.fade_out_frames,
+        volume_keyframes: original_clip.volume_keyframes.clone(),
         transform: original_clip.transform.clone(),
+        transition_in: original_clip.transition_in.clone(),
+        transition_out: original_clip.transition_out.clone(),
     };
 
     let clip2 = Clip {
@@ -149,7 +164,12 @@ fn test_phase3_razor_split_and_trim_preservation() {
         source_out: original_clip.source_out,
         speed: original_clip.speed,
         volume: original_clip.volume,
+        fade_in_frames: original_clip.fade_in_frames,
+        fade_out_frames: original_clip.fade_out_frames,
+        volume_keyframes: original_clip.volume_keyframes.clone(),
         transform: original_clip.transform.clone(),
+        transition_in: original_clip.transition_in.clone(),
+        transition_out: original_clip.transition_out.clone(),
     };
 
     // Verifications:
@@ -181,7 +201,12 @@ fn test_phase3_ripple_delete_gap_closure() {
             source_out: 100,
             speed: 1.0,
             volume: 1.0,
+            fade_in_frames: 0,
+            fade_out_frames: 0,
+            volume_keyframes: Vec::new(),
             transform: ClipTransform::default(),
+            transition_in: None,
+            transition_out: None,
         },
         Clip {
             id: "c1".to_string(),
@@ -193,7 +218,12 @@ fn test_phase3_ripple_delete_gap_closure() {
             source_out: 80,
             speed: 1.0,
             volume: 1.0,
+            fade_in_frames: 0,
+            fade_out_frames: 0,
+            volume_keyframes: Vec::new(),
             transform: ClipTransform::default(),
+            transition_in: None,
+            transition_out: None,
         },
         Clip {
             id: "c2".to_string(),
@@ -205,7 +235,12 @@ fn test_phase3_ripple_delete_gap_closure() {
             source_out: 120,
             speed: 1.0,
             volume: 1.0,
+            fade_in_frames: 0,
+            fade_out_frames: 0,
+            volume_keyframes: Vec::new(),
             transform: ClipTransform::default(),
+            transition_in: None,
+            transition_out: None,
         },
         Clip {
             id: "c3".to_string(),
@@ -217,7 +252,12 @@ fn test_phase3_ripple_delete_gap_closure() {
             source_out: 50,
             speed: 1.0,
             volume: 1.0,
+            fade_in_frames: 0,
+            fade_out_frames: 0,
+            volume_keyframes: Vec::new(),
             transform: ClipTransform::default(),
+            transition_in: None,
+            transition_out: None,
         },
     ];
 
@@ -264,7 +304,12 @@ fn test_phase3_multi_track_rendering_solo_mute_hierarchy() {
         source_out: 100,
         speed: 1.0,
         volume: 1.0,
+        fade_in_frames: 0,
+        fade_out_frames: 0,
+        volume_keyframes: Vec::new(),
         transform: ClipTransform::default(),
+        transition_in: None,
+        transition_out: None,
     };
 
     let v2_clip = Clip {
@@ -277,7 +322,12 @@ fn test_phase3_multi_track_rendering_solo_mute_hierarchy() {
         source_out: 100,
         speed: 1.0,
         volume: 1.0,
+        fade_in_frames: 0,
+        fade_out_frames: 0,
+        volume_keyframes: Vec::new(),
         transform: ClipTransform::default(),
+        transition_in: None,
+        transition_out: None,
     };
 
     let mut project = Project {

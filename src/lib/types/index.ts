@@ -1,5 +1,24 @@
 export type TrackType = 'video' | 'audio' | 'text';
 
+export type TransitionType =
+  | 'cross-dissolve'
+  | 'dip-to-black'
+  | 'dip-to-white'
+  | 'wipe-left'
+  | 'wipe-right'
+  | 'slide-left'
+  | 'slide-right';
+
+export interface Transition {
+  transition_type: TransitionType;
+  duration_frames: number;
+}
+
+export interface VolumeKeyframe {
+  frame_offset: number; // In frames from clip start
+  volume: number;       // 0.0 to 2.0 (1.0 = 100%)
+}
+
 export interface ClipTransform {
   x: number;
   y: number;
@@ -19,7 +38,12 @@ export interface Clip {
   source_out: number;        // Trim end in frames
   speed: number;
   volume: number;
+  fade_in_frames?: number;
+  fade_out_frames?: number;
+  volume_keyframes?: VolumeKeyframe[];
   transform: ClipTransform;
+  transition_in?: Transition | null;
+  transition_out?: Transition | null;
 }
 
 export interface Track {
