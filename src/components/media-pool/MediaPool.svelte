@@ -165,12 +165,22 @@
     if (e.dataTransfer && e.dataTransfer.files.length > 0) {
       for (let i = 0; i < e.dataTransfer.files.length; i++) {
         const file = e.dataTransfer.files[i];
+        const filePath = (file as any).path;
+        if (filePath) {
+          try {
+            const newAsset = await importMedia(filePath);
+            projectState.addAsset(newAsset);
+            continue;
+          } catch {
+            // fallback to virtual asset creation
+          }
+        }
         const isVideo = file.type.startsWith('video/');
         const isAudio = file.type.startsWith('audio/');
         const isImage = file.type.startsWith('image/');
         const newAsset: Asset = {
           id: `asset-${Date.now()}-${i}`,
-          file_path: (file as any).path || file.name,
+          file_path: file.name,
           file_name: file.name,
           duration_seconds: 10,
           duration_frames: 300,
@@ -416,6 +426,16 @@
                   <span class="duration-badge">{secondsToDuration(asset.duration_seconds)}</span>
                 {/if}
 
+                <!-- Proxy Status Badge/Bar -->
+                {#if asset.has_video && asset.proxy_status === 'generating'}
+                  <div class="proxy-progress-overlay">
+                    <div class="proxy-progress-fill" style="width: {Math.round((asset.proxy_progress || 0) * 100)}%"></div>
+                    <span class="proxy-badge">
+                      Proxy {Math.round((asset.proxy_progress || 0) * 100)}%
+                    </span>
+                  </div>
+                {/if}
+
                 <!-- Delete asset button -->
                 <button
                   class="card-delete-btn"
@@ -465,6 +485,9 @@
                 <span class="list-meta">
                   {#if asset.duration_seconds}{secondsToDuration(asset.duration_seconds)}{/if}
                   {#if asset.width && asset.height} • {asset.width}x{asset.height}{/if}
+                  {#if asset.has_video && asset.proxy_status === 'generating'}
+                    • <span class="list-proxy-tag">Proxy {Math.round((asset.proxy_progress || 0) * 100)}%</span>
+                  {/if}
                 </span>
               </div>
 
@@ -742,6 +765,44 @@
     font-family: var(--font-mono);
     font-size: 9px;
     color: var(--text-secondary);
+  }
+
+  .proxy-progress-overlay {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 16px;
+    background: rgba(0, 0, 0, 0.75);
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  .proxy-progress-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    background: #3b82f6;
+    opacity: 0.65;
+    transition: width 0.15s ease;
+  }
+
+  .proxy-badge {
+    position: relative;
+    z-index: 1;
+    font-size: 8px;
+    font-weight: 600;
+    color: #fff;
+    padding-left: 4px;
+    font-family: var(--font-mono);
+  }
+
+  .list-proxy-tag {
+    color: #3b82f6;
+    font-weight: 500;
+    font-size: 10px;
   }
 
   .card-delete-btn {

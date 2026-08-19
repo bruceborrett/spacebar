@@ -61,32 +61,28 @@ pub fn generate_proxy_for_asset(
         return Ok(());
     }
 
-    let proxy_gen = state.proxy_generator.clone();
     let current_proj = state.current_project.clone();
     let app_handle = app.clone();
     let target_id = asset.id.clone();
-    let file_path = asset.file_path.clone();
-    let duration = asset.duration_seconds;
 
-    std::thread::spawn(move || {
-        let res = proxy_gen.generate_proxy(
-            &target_id,
-            &file_path,
-            duration,
-            move |progress: ProxyProgress| {
-                let _ = app_handle.emit("proxy_progress", &progress);
-                let _ = app_handle.emit(&format!("proxy-progress-{}", progress.asset_id), &progress);
-            },
-        );
-
-        if let Ok(proxy_path) = res {
-            if let Ok(mut proj) = current_proj.lock() {
-                if let Some(target_asset) = proj.assets.iter_mut().find(|a| a.id == target_id) {
-                    target_asset.proxy_path = Some(proxy_path);
+    state.proxy_generator.enqueue_proxy(
+        &asset.id,
+        &asset.file_path,
+        asset.duration_seconds,
+        move |progress: ProxyProgress| {
+            let _ = app_handle.emit("proxy_progress", &progress);
+            let _ = app_handle.emit(&format!("proxy-progress-{}", progress.asset_id), &progress);
+        },
+        move |res| {
+            if let Ok(proxy_path) = res {
+                if let Ok(mut proj) = current_proj.lock() {
+                    if let Some(target_asset) = proj.assets.iter_mut().find(|a| a.id == target_id) {
+                        target_asset.proxy_path = Some(proxy_path);
+                    }
                 }
             }
-        }
-    });
+        },
+    );
 
     Ok(())
 }
