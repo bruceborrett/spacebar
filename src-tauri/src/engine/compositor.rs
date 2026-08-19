@@ -35,6 +35,15 @@ impl CanvasBuffer {
         }
     }
 
+    pub fn clear(&mut self, r: u8, g: u8, b: u8, a: u8) {
+        for i in (0..self.rgba.len()).step_by(4) {
+            self.rgba[i] = r;
+            self.rgba[i + 1] = g;
+            self.rgba[i + 2] = b;
+            self.rgba[i + 3] = a;
+        }
+    }
+
     #[inline(always)]
     pub fn get_pixel(&self, x: u32, y: u32) -> (u8, u8, u8, u8) {
         if x >= self.width || y >= self.height {
