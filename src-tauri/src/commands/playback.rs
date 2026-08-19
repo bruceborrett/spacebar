@@ -210,7 +210,7 @@ pub fn render_timeline_frame(
             state.decoder.clone(),
             actual_path.to_string(),
             source_frame,
-            8,
+            16,
             asset_fps,
             target_w,
             target_h,
@@ -227,8 +227,8 @@ pub fn render_timeline_frame(
         });
     }
 
-    // Prune frames older than 15 frames behind current playhead to strictly budget memory
-    state.frame_cache.prune_behind_playhead(source_frame, 15);
+    // Prune frames older than 20 frames behind current playhead to strictly budget memory
+    state.frame_cache.prune_behind_playhead(source_frame, 20);
 
     // Decode frame
     match state.decoder.decode_frame_at(
@@ -253,7 +253,7 @@ pub fn render_timeline_frame(
                 state.decoder.clone(),
                 actual_path.to_string(),
                 source_frame,
-                8,
+                16,
                 asset_fps,
                 target_w,
                 target_h,
