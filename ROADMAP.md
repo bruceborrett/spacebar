@@ -117,6 +117,8 @@ The development of Spacebar is strictly prioritized to solve the hardest technic
   - Lift / Gamma / Gain wheels, Saturation, Contrast, Temperature, and 3D LUT (`.cube`) support.
 - [ ] **6.5 Project Portability & Crash Recovery**
   - Auto-save timer, emergency recovery on crash, and single-click "Archive Project" bundling.
+- [ ] **6.6 Ergonomic Context Menus & Timeline Quick Actions**
+  - Right-click context menus for timeline clips and tracks (Cut/Split, Delete, Ripple Delete, Duplicate, Speed/Duration, Reset Transforms).
 
 ---
 

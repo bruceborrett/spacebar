@@ -226,7 +226,7 @@ Render the composed timeline to final video files directly from original source 
 ### 🟣 Phase 6: Creative Tools & Workflow Ergonomics
 
 #### Objective
-Add title cards, subtitle generation, speed ramping, color correction, and project archiving.
+Add title cards, subtitle generation, speed ramping, color correction, context menus, and project archiving.
 
 #### Tasks
 
@@ -247,6 +247,12 @@ Add title cards, subtitle generation, speed ramping, color correction, and proje
 ##### 6.5 Project Portability & Auto-Recovery
 * Periodic auto-save to `.spacebar` project file.
 * "Export Project Bundle" utility to zip the project file and all linked media into a portable folder.
+
+##### 6.6 Ergonomic Context Menus & Timeline Quick Actions
+* **Frontend (`src/components/timeline/` & `src/components/ui/`):**
+  * Implement lightweight, dark-themed context menu component responding to right-click events on timeline canvas clips and tracks.
+  * Clip actions: Split at Playhead, Delete, Ripple Delete, Duplicate, Speed/Duration dialog trigger, Reset Transform.
+  * Track actions: Add Track, Delete Track, Rename Track, Mute/Solo/Lock toggles.
 
 ---
 
