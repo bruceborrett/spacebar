@@ -130,9 +130,9 @@
   }
 
   .left-pane {
-    width: 240px;
-    min-width: 200px;
-    max-width: 320px;
+    width: 300px;
+    min-width: 240px;
+    max-width: 420px;
     height: 100%;
     min-height: 0;
     overflow: hidden;
@@ -143,15 +143,15 @@
   .center-pane {
     flex: 1;
     height: 100%;
-    min-width: 380px;
+    min-width: 360px;
     min-height: 0;
     overflow: hidden;
   }
 
   .right-pane {
-    width: 280px;
-    min-width: 240px;
-    max-width: 360px;
+    width: 340px;
+    min-width: 280px;
+    max-width: 460px;
     height: 100%;
     min-height: 0;
     display: flex;

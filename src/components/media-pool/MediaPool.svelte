@@ -448,7 +448,7 @@
 
   .asset-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(95px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
     gap: 10px;
     align-content: start;
     width: 100%;
