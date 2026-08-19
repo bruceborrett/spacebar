@@ -343,6 +343,36 @@ impl VideoDecoder {
         let mut rgba_data = output.stdout;
 
         if rgba_data.len() < expected_size {
+            if rgba_data.is_empty() && time_seconds > 0.05 {
+                // Near EOF fallback: attempt decoding slightly earlier frame
+                let fallback_time = format!("{:.4}", (time_seconds - 0.15).max(0.0));
+                let mut retry_args = vec![
+                    "-ss".to_string(),
+                    fallback_time,
+                    "-i".to_string(),
+                    file_path.to_string(),
+                    "-vframes".to_string(),
+                    "1".to_string(),
+                ];
+                if out_w > 0 && out_h > 0 {
+                    retry_args.push("-vf".to_string());
+                    retry_args.push(format!("scale={}:{}", out_w, out_h));
+                }
+                retry_args.extend([
+                    "-f".to_string(),
+                    "rawvideo".to_string(),
+                    "-pix_fmt".to_string(),
+                    "rgba".to_string(),
+                    "pipe:1".to_string(),
+                ]);
+
+                if let Ok(retry_output) = Command::new("ffmpeg").args(&retry_args).output() {
+                    if !retry_output.stdout.is_empty() {
+                        rgba_data = retry_output.stdout;
+                    }
+                }
+            }
+
             if rgba_data.is_empty() {
                 return Err(format!(
                     "ffmpeg returned empty frame data at timestamp {}s",

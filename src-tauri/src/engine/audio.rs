@@ -256,7 +256,12 @@ impl AudioEngine {
                 producer_arc = Some(Arc::new(Mutex::new(prod)));
 
                 let clock_clone = clock.clone();
-                let err_fn = |err| eprintln!("Audio stream error: {}", err);
+                let err_fn = |err| {
+                    let s = format!("{}", err);
+                    if !s.contains("underrun") && !s.contains("overrun") {
+                        eprintln!("Audio stream warning: {}", s);
+                    }
+                };
                 let stream_config: cpal::StreamConfig = supported_config.clone().into();
 
                 let stream_res = match supported_config.sample_format() {

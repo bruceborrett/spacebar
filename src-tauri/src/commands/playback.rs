@@ -193,7 +193,14 @@ pub fn render_timeline_frame(
     let clip_offset_frames = current_frame - clip.start_in_timeline;
     let source_frame = clip.source_in + (clip_offset_frames as f32 * clip.speed) as i64;
     let asset_fps = if asset.fps > 0.0 { asset.fps } else { 30.0 };
-    let time_seconds = (source_frame as f64) / asset_fps;
+    let mut time_seconds = (source_frame as f64) / asset_fps;
+
+    if asset.duration_seconds > 0.0 {
+        let max_time = (asset.duration_seconds - (0.5 / asset_fps)).max(0.0);
+        if time_seconds > max_time {
+            time_seconds = max_time;
+        }
+    }
 
     let cache_key = format!("{}:{}:{}:{}", actual_path, source_frame, target_w, target_h);
 
