@@ -1,7 +1,8 @@
 <script lang="ts">
   import { playback } from '../../state/playback.svelte';
   import { projectState } from '../../state/project.svelte';
-  import { renderTimelineFrameIPC } from '../../lib/tauri/ipc';
+  import { history } from '../../state/history.svelte';
+  import { renderTimelineFrameIPC, setMasterVolumeIPC } from '../../lib/tauri/ipc';
   import {
     Play,
     Pause,
@@ -16,7 +17,8 @@
     Zap,
     Sparkles,
     Film,
-    FileVideo
+    FileVideo,
+    RotateCw
   } from '@lucide/svelte';
   import { framesToTimecode } from '../../lib/timecode';
   import type { Clip } from '../../lib/types';
@@ -27,6 +29,165 @@
   let masterVolume = $state(0.75);
   let selectedAspect = $state('16 : 9');
   let activeFallbackClip = $state<Clip | null>(null);
+
+  // Gizmo State
+  let gizmoDragMode = $state<'none' | 'move' | 'scale-tl' | 'scale-tr' | 'scale-bl' | 'scale-br' | 'rotate'>('none');
+  let gizmoDragStartX = 0;
+  let gizmoDragStartY = 0;
+  let gizmoOrigX = 0;
+  let gizmoOrigY = 0;
+  let gizmoOrigScaleX = 1;
+  let gizmoOrigScaleY = 1;
+  let gizmoOrigRot = 0;
+  let gizmoCenterCanvasX = 0;
+  let gizmoCenterCanvasY = 0;
+  let gizmoStartAngle = 0;
+
+  const selectedVideoClip = $derived.by(() => {
+    const sel = projectState.selectedClip;
+    if (!sel) return null;
+    const found = projectState.findClipAndTrack(sel.id);
+    if (found && found.track.track_type === 'video') {
+      return sel;
+    }
+    return null;
+  });
+
+  const isClipActiveAtPlayhead = $derived.by(() => {
+    if (!selectedVideoClip) return false;
+    const cur = Math.round(playback.currentFrame);
+    return (
+      cur >= selectedVideoClip.start_in_timeline &&
+      cur < selectedVideoClip.start_in_timeline + selectedVideoClip.duration
+    );
+  });
+
+  function handleGizmoMouseDown(
+    e: MouseEvent,
+    mode: 'move' | 'scale-tl' | 'scale-tr' | 'scale-bl' | 'scale-br' | 'rotate'
+  ) {
+    if (!selectedVideoClip || !canvasRef) return;
+    e.stopPropagation();
+    e.preventDefault();
+
+    gizmoDragMode = mode;
+    gizmoDragStartX = e.clientX;
+    gizmoDragStartY = e.clientY;
+
+    const t = selectedVideoClip.transform;
+    gizmoOrigX = t.x;
+    gizmoOrigY = t.y;
+    gizmoOrigScaleX = t.scale_x;
+    gizmoOrigScaleY = t.scale_y;
+    gizmoOrigRot = t.rotation;
+
+    const rect = canvasRef.getBoundingClientRect();
+    gizmoCenterCanvasX =
+      rect.left + rect.width / 2 + (t.x / (canvasRef.width || 720)) * rect.width;
+    gizmoCenterCanvasY =
+      rect.top + rect.height / 2 + (t.y / (canvasRef.height || 405)) * rect.height;
+
+    gizmoStartAngle =
+      Math.atan2(e.clientY - gizmoCenterCanvasY, e.clientX - gizmoCenterCanvasX) *
+      (180 / Math.PI);
+
+    window.addEventListener('mousemove', handleGizmoMouseMove);
+    window.addEventListener('mouseup', handleGizmoMouseUp);
+  }
+
+  function handleGizmoMouseMove(e: MouseEvent) {
+    if (gizmoDragMode === 'none' || !selectedVideoClip || !canvasRef) return;
+
+    const rect = canvasRef.getBoundingClientRect();
+    const scaleFactorX = (canvasRef.width || 720) / (rect.width || 1);
+    const scaleFactorY = (canvasRef.height || 405) / (rect.height || 1);
+
+    if (gizmoDragMode === 'move') {
+      const dx = (e.clientX - gizmoDragStartX) * scaleFactorX;
+      const dy = (e.clientY - gizmoDragStartY) * scaleFactorY;
+      selectedVideoClip.transform.x = Math.round(gizmoOrigX + dx);
+      selectedVideoClip.transform.y = Math.round(gizmoOrigY + dy);
+      projectState.syncBackend();
+      lastRenderedFrame = -1;
+    } else if (gizmoDragMode.startsWith('scale')) {
+      const origDist = Math.hypot(
+        gizmoDragStartX - gizmoCenterCanvasX,
+        gizmoDragStartY - gizmoCenterCanvasY
+      );
+      const currDist = Math.hypot(
+        e.clientX - gizmoCenterCanvasX,
+        e.clientY - gizmoCenterCanvasY
+      );
+      const ratio = currDist / Math.max(origDist, 1);
+
+      const nextScaleX = Math.max(0.05, Math.min(10, gizmoOrigScaleX * ratio));
+      const nextScaleY = Math.max(0.05, Math.min(10, gizmoOrigScaleY * ratio));
+
+      selectedVideoClip.transform.scale_x = Number(nextScaleX.toFixed(3));
+      selectedVideoClip.transform.scale_y = Number(nextScaleY.toFixed(3));
+      projectState.syncBackend();
+      lastRenderedFrame = -1;
+    } else if (gizmoDragMode === 'rotate') {
+      const currentAngle =
+        Math.atan2(e.clientY - gizmoCenterCanvasY, e.clientX - gizmoCenterCanvasX) *
+        (180 / Math.PI);
+      let diff = currentAngle - gizmoStartAngle;
+      let nextRot = (gizmoOrigRot + diff) % 360;
+      if (nextRot < 0) nextRot += 360;
+      if (e.shiftKey) {
+        nextRot = Math.round(nextRot / 15) * 15;
+      }
+      selectedVideoClip.transform.rotation = Math.round(nextRot);
+      projectState.syncBackend();
+      lastRenderedFrame = -1;
+    }
+  }
+
+  function handleGizmoMouseUp() {
+    if (gizmoDragMode !== 'none' && selectedVideoClip) {
+      const clipId = selectedVideoClip.id;
+      const oldT = {
+        x: gizmoOrigX,
+        y: gizmoOrigY,
+        scale_x: gizmoOrigScaleX,
+        scale_y: gizmoOrigScaleY,
+        rotation: gizmoOrigRot,
+        opacity: selectedVideoClip.transform.opacity,
+      };
+      const newT = { ...selectedVideoClip.transform };
+
+      if (
+        oldT.x !== newT.x ||
+        oldT.y !== newT.y ||
+        oldT.scale_x !== newT.scale_x ||
+        oldT.scale_y !== newT.scale_y ||
+        oldT.rotation !== newT.rotation
+      ) {
+        history.execute({
+          id: `gizmo-transform-${clipId}-${Date.now()}`,
+          description: `Transform ${selectedVideoClip.name}`,
+          execute: () => {
+            projectState.updateClipTransform(clipId, newT, false);
+          },
+          undo: () => {
+            projectState.updateClipTransform(clipId, oldT, false);
+          },
+          redo: () => {
+            projectState.updateClipTransform(clipId, newT, false);
+          },
+        });
+      }
+    }
+
+    gizmoDragMode = 'none';
+    window.removeEventListener('mousemove', handleGizmoMouseMove);
+    window.removeEventListener('mouseup', handleGizmoMouseUp);
+  }
+
+  function handleMasterVolumeChange(val: number) {
+    masterVolume = Math.max(0, Math.min(1, val));
+    setMasterVolumeIPC(masterVolume).catch(() => {});
+  }
 
   // Fast in-memory frame cache
   const frontendFrameCache = new Map<number, ImageData>();
@@ -225,6 +386,61 @@
         </div>
       </div>
     {/if}
+    {#if selectedVideoClip && isClipActiveAtPlayhead}
+      <!-- Interactive On-Screen Transform Gizmo -->
+      <div 
+        class="transform-gizmo-box"
+        style="
+          left: calc(50% + {selectedVideoClip.transform.x}px);
+          top: calc(50% + {selectedVideoClip.transform.y}px);
+          width: calc(100% * {selectedVideoClip.transform.scale_x});
+          height: calc(100% * {selectedVideoClip.transform.scale_y});
+          transform: translate(-50%, -50%) rotate({selectedVideoClip.transform.rotation}deg);
+        "
+        onmousedown={(e) => handleGizmoMouseDown(e, 'move')}
+        role="presentation"
+      >
+        <!-- Center Move Anchor -->
+        <div class="gizmo-center-anchor" title="Drag to move"></div>
+
+        <!-- Rotation Stem and Handle -->
+        <div 
+          class="gizmo-rotation-stem"
+          onmousedown={(e) => handleGizmoMouseDown(e, 'rotate')}
+          role="presentation"
+        >
+          <div class="gizmo-rotation-handle" title="Drag to rotate">
+            <RotateCw size={8} color="#000" />
+          </div>
+        </div>
+
+        <!-- 4 Corner Scale Handles -->
+        <div 
+          class="gizmo-corner-handle top-left"
+          title="Drag to scale"
+          onmousedown={(e) => handleGizmoMouseDown(e, 'scale-tl')}
+          role="presentation"
+        ></div>
+        <div 
+          class="gizmo-corner-handle top-right"
+          title="Drag to scale"
+          onmousedown={(e) => handleGizmoMouseDown(e, 'scale-tr')}
+          role="presentation"
+        ></div>
+        <div 
+          class="gizmo-corner-handle bottom-left"
+          title="Drag to scale"
+          onmousedown={(e) => handleGizmoMouseDown(e, 'scale-bl')}
+          role="presentation"
+        ></div>
+        <div 
+          class="gizmo-corner-handle bottom-right"
+          title="Drag to scale"
+          onmousedown={(e) => handleGizmoMouseDown(e, 'scale-br')}
+          role="presentation"
+        ></div>
+      </div>
+    {/if}
   </div>
 
   <!-- Bottom Floating Control Capsule Bar -->
@@ -292,7 +508,7 @@
 
   <!-- Floating Vertical Volume Capsule on Right -->
   <aside class="floating-volume-capsule" title="Master Volume">
-    <button class="vol-btn" onclick={() => masterVolume = Math.min(1, masterVolume + 0.1)}>
+    <button class="vol-btn" onclick={() => handleMasterVolumeChange(masterVolume + 0.1)}>
       <Volume2 size={13} />
     </button>
 
@@ -305,11 +521,12 @@
         max="1" 
         step="0.05" 
         bind:value={masterVolume} 
+        oninput={() => handleMasterVolumeChange(masterVolume)}
         class="hidden-range-slider"
       />
     </div>
 
-    <button class="vol-btn" onclick={() => masterVolume = 0}>
+    <button class="vol-btn" onclick={() => handleMasterVolumeChange(0)}>
       <VolumeX size={13} />
     </button>
   </aside>
@@ -663,5 +880,101 @@
       opacity: 1;
       transform: scale(1);
     }
+  }
+
+  /* Transform Gizmo Overlay */
+  .transform-gizmo-box {
+    position: absolute;
+    border: 1.5px dashed rgba(255, 255, 255, 0.85);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(0, 0, 0, 0.4);
+    box-sizing: border-box;
+    cursor: move;
+    z-index: 30;
+    pointer-events: auto;
+  }
+
+  .gizmo-center-anchor {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    background: #ffffff;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+    pointer-events: none;
+  }
+
+  .gizmo-rotation-stem {
+    position: absolute;
+    left: 50%;
+    top: -24px;
+    width: 1px;
+    height: 24px;
+    background: rgba(255, 255, 255, 0.8);
+    transform: translateX(-50%);
+    display: flex;
+    justify-content: center;
+    cursor: grab;
+  }
+
+  .gizmo-rotation-handle {
+    position: absolute;
+    top: -12px;
+    width: 18px;
+    height: 18px;
+    background: #ffffff;
+    border: 1px solid rgba(0, 0, 0, 0.3);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+    cursor: grab;
+    transition: transform 0.1s ease;
+  }
+
+  .gizmo-rotation-handle:hover {
+    transform: scale(1.2);
+  }
+
+  .gizmo-corner-handle {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    background: #ffffff;
+    border: 1px solid rgba(0, 0, 0, 0.3);
+    border-radius: 2px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+    transition: transform 0.1s ease;
+  }
+
+  .gizmo-corner-handle:hover {
+    transform: scale(1.3);
+  }
+
+  .gizmo-corner-handle.top-left {
+    left: -5px;
+    top: -5px;
+    cursor: nwse-resize;
+  }
+
+  .gizmo-corner-handle.top-right {
+    right: -5px;
+    top: -5px;
+    cursor: nesw-resize;
+  }
+
+  .gizmo-corner-handle.bottom-left {
+    left: -5px;
+    bottom: -5px;
+    cursor: nesw-resize;
+  }
+
+  .gizmo-corner-handle.bottom-right {
+    right: -5px;
+    bottom: -5px;
+    cursor: nwse-resize;
   }
 </style>

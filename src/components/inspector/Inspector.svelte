@@ -249,11 +249,117 @@
         </div>
       </section>
 
-      <!-- Audio Section -->
+      <!-- Video Transitions Section -->
+      <section class="prop-section">
+        <div class="section-header">
+          <Sparkles size={12} />
+          <span class="section-title">Transitions</span>
+        </div>
+
+        <!-- Transition In -->
+        <div class="field-row">
+          <span class="field-label">Transition In</span>
+          <div class="input-pill select-pill">
+            <select
+              value={clip.transition_in?.transition_type || 'none'}
+              onchange={(e) => {
+                const val = (e.target as HTMLSelectElement).value;
+                if (val === 'none') {
+                  clip.transition_in = null;
+                } else {
+                  clip.transition_in = {
+                    transition_type: val as any,
+                    duration_frames: clip.transition_in?.duration_frames || 15,
+                  };
+                }
+                projectState.syncBackend();
+              }}
+              class="pill-select"
+            >
+              <option value="none">None</option>
+              <option value="cross-dissolve">Cross Dissolve</option>
+              <option value="dip-to-black">Dip to Black</option>
+              <option value="dip-to-white">Dip to White</option>
+              <option value="wipe-left">Wipe Left</option>
+              <option value="wipe-right">Wipe Right</option>
+              <option value="slide-left">Slide Left</option>
+              <option value="slide-right">Slide Right</option>
+            </select>
+          </div>
+        </div>
+
+        {#if clip.transition_in}
+          <div class="field-row">
+            <span class="field-label">In Duration</span>
+            <div class="input-pill">
+              <input
+                type="number"
+                min="1"
+                max={clip.duration}
+                bind:value={clip.transition_in.duration_frames}
+                oninput={() => projectState.syncBackend()}
+                class="pill-input"
+              />
+              <span class="pill-unit">f</span>
+            </div>
+          </div>
+        {/if}
+
+        <!-- Transition Out -->
+        <div class="field-row">
+          <span class="field-label">Transition Out</span>
+          <div class="input-pill select-pill">
+            <select
+              value={clip.transition_out?.transition_type || 'none'}
+              onchange={(e) => {
+                const val = (e.target as HTMLSelectElement).value;
+                if (val === 'none') {
+                  clip.transition_out = null;
+                } else {
+                  clip.transition_out = {
+                    transition_type: val as any,
+                    duration_frames: clip.transition_out?.duration_frames || 15,
+                  };
+                }
+                projectState.syncBackend();
+              }}
+              class="pill-select"
+            >
+              <option value="none">None</option>
+              <option value="cross-dissolve">Cross Dissolve</option>
+              <option value="dip-to-black">Dip to Black</option>
+              <option value="dip-to-white">Dip to White</option>
+              <option value="wipe-left">Wipe Left</option>
+              <option value="wipe-right">Wipe Right</option>
+              <option value="slide-left">Slide Left</option>
+              <option value="slide-right">Slide Right</option>
+            </select>
+          </div>
+        </div>
+
+        {#if clip.transition_out}
+          <div class="field-row">
+            <span class="field-label">Out Duration</span>
+            <div class="input-pill">
+              <input
+                type="number"
+                min="1"
+                max={clip.duration}
+                bind:value={clip.transition_out.duration_frames}
+                oninput={() => projectState.syncBackend()}
+                class="pill-input"
+              />
+              <span class="pill-unit">f</span>
+            </div>
+          </div>
+        {/if}
+      </section>
+
+      <!-- Audio & Fades Section -->
       <section class="prop-section">
         <div class="section-header">
           <Volume2 size={12} />
-          <span class="section-title">Audio Gain</span>
+          <span class="section-title">Audio & Envelopes</span>
         </div>
 
         <div class="slider-field">
@@ -270,6 +376,38 @@
             oninput={() => projectState.syncBackend()}
             class="monotone-slider"
           />
+        </div>
+
+        <div class="field-grid">
+          <div class="field-col">
+            <span class="field-label">Fade In</span>
+            <div class="input-pill">
+              <input 
+                type="number" 
+                min="0"
+                max={clip.duration}
+                bind:value={clip.fade_in_frames} 
+                oninput={() => projectState.syncBackend()}
+                class="pill-input"
+              />
+              <span class="pill-unit">f</span>
+            </div>
+          </div>
+
+          <div class="field-col">
+            <span class="field-label">Fade Out</span>
+            <div class="input-pill">
+              <input 
+                type="number" 
+                min="0"
+                max={clip.duration}
+                bind:value={clip.fade_out_frames} 
+                oninput={() => projectState.syncBackend()}
+                class="pill-input"
+              />
+              <span class="pill-unit">f</span>
+            </div>
+          </div>
         </div>
       </section>
     {/if}
@@ -502,5 +640,22 @@
     height: 4px;
     accent-color: #ffffff;
     cursor: pointer;
+  }
+
+  .pill-select {
+    width: 100%;
+    background: transparent;
+    border: none;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 500;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .pill-select option {
+    background: var(--bg-surface);
+    color: var(--text-primary);
   }
 </style>

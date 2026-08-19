@@ -143,6 +143,13 @@ export interface PlaybackStatus {
   speed: number;
 }
 
+export interface AudioMeterLevels {
+  left_db: number;
+  right_db: number;
+  left_peak_hold: number;
+  right_peak_hold: number;
+}
+
 export interface RenderedFrameResponse {
   frame_idx: number;
   width: number;

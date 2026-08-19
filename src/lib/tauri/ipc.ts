@@ -417,6 +417,37 @@ export async function toggleTrackLockIPC(trackId: string): Promise<boolean> {
   return false;
 }
 
+export async function getAudioMeterLevelsIPC(): Promise<{
+  left_db: number;
+  right_db: number;
+  left_peak_hold: number;
+  right_peak_hold: number;
+}> {
+  if (isTauri) {
+    return await invoke('get_audio_meter_levels');
+  }
+  return {
+    left_db: -60,
+    right_db: -60,
+    left_peak_hold: -60,
+    right_peak_hold: -60,
+  };
+}
+
+export async function setMasterVolumeIPC(volume: number): Promise<number> {
+  if (isTauri) {
+    return await invoke<number>('set_master_volume', { volume });
+  }
+  return volume;
+}
+
+export async function getMasterVolumeIPC(): Promise<number> {
+  if (isTauri) {
+    return await invoke<number>('get_master_volume');
+  }
+  return 1.0;
+}
+
 
 
 
