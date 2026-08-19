@@ -113,12 +113,6 @@
       width / 2,
       height / 2 + 16
     );
-    ctx.font = '12px "JetBrains Mono", monospace';
-    ctx.fillText(
-      `Frame ${currentFrame} | Trim: ${activeClip.source_in + (currentFrame - activeClip.start_in_timeline)}f`,
-      width / 2,
-      height / 2 + 16
-    );
   }
 
   function drawFramingGrid(ctx: CanvasRenderingContext2D, width: number, height: number) {
