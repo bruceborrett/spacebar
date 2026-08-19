@@ -2,14 +2,30 @@
   import { playback } from '../../state/playback.svelte';
   import { projectState } from '../../state/project.svelte';
   import { renderTimelineFrameIPC } from '../../lib/tauri/ipc';
-  import { Play, Pause, SkipBack, SkipForward, Maximize2, Sparkles, Zap } from '@lucide/svelte';
+  import {
+    Play,
+    Pause,
+    SkipBack,
+    SkipForward,
+    ChevronDown,
+    Crop,
+    Sliders,
+    Maximize2,
+    Volume2,
+    VolumeX,
+    Zap,
+    Sparkles
+  } from '@lucide/svelte';
+  import { framesToTimecode } from '../../lib/timecode';
   import type { Clip } from '../../lib/types';
 
   let canvasRef = $state<HTMLCanvasElement | null>(null);
   let isFullscreen = $state(false);
   let viewportContainerRef = $state<HTMLDivElement | null>(null);
+  let masterVolume = $state(0.75);
+  let selectedAspect = $state('16 : 9');
 
-  // Fast in-memory frame cache to eliminate decode latency on repeated/scrubbed frames
+  // Fast in-memory frame cache
   const frontendFrameCache = new Map<number, ImageData>();
   const MAX_FRONTEND_CACHE = 45;
   let sharedBuffer: Uint8ClampedArray | null = null;
@@ -18,6 +34,23 @@
 
   let lastRenderedFrame = -1;
   let renderPending = false;
+
+  const fps = $derived(projectState.project.fps || 30);
+  const totalDurationFrames = $derived.by(() => {
+    let max = projectState.project.duration_frames || 600;
+    for (const t of projectState.project.tracks) {
+      for (const c of t.clips) {
+        if (c.start_in_timeline + c.duration > max) {
+          max = c.start_in_timeline + c.duration;
+        }
+      }
+    }
+    return max;
+  });
+
+  const progressRatio = $derived(
+    Math.max(0, Math.min(1, playback.currentFrame / (totalDurationFrames || 1)))
+  );
 
   async function renderCurrentFrame() {
     if (!canvasRef) return;
@@ -33,8 +66,8 @@
     const width = canvasRef.width;
     const height = canvasRef.height;
 
-    // Check if there is an active clip at current playhead
-    let activeClip = null;
+    // Check active video clip
+    let activeClip: Clip | null = null;
     for (const track of projectState.project.tracks) {
       if (track.track_type === 'video' && !track.muted) {
         const found = track.clips.find(
@@ -48,20 +81,19 @@
     }
 
     if (!activeClip) {
-      // Clear background & draw grid
-      ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = '#0a0a0c';
+      // Sleek minimal fallback preview
+      ctx.fillStyle = '#0a0b0e';
       ctx.fillRect(0, 0, width, height);
-      drawFramingGrid(ctx, width, height);
 
-      ctx.fillStyle = '#4b5563';
-      ctx.font = '13px "JetBrains Mono", monospace';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx.font = '500 12px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
       ctx.fillText('NO MEDIA AT PLAYHEAD', width / 2, height / 2);
       return;
     }
 
-    // Check frontend in-memory cache for instant 0ms render
+    // Check frontend cache
     const cachedImg = frontendFrameCache.get(currentFrame);
     if (cachedImg && !playback.isFastScrubbing) {
       if (cachedImg.width === width && cachedImg.height === height) {
@@ -70,15 +102,12 @@
       }
     }
 
-    // Adaptive Scrubbing Downsampler (Phase 2):
     const isFast = playback.isFastScrubbing;
     const reqWidth = isFast ? Math.round(width / 2) : width;
     const reqHeight = isFast ? Math.round(height / 2) : height;
 
-    // Fetch pre-decoded video frame from high-performance Rust backend
     try {
       const rendered = await renderTimelineFrameIPC(currentFrame, reqWidth, reqHeight);
-
       if (rendered.has_media && rendered.image_data_base64) {
         const binStr = atob(rendered.image_data_base64);
         const len = binStr.length;
@@ -97,7 +126,6 @@
 
           if (rendered.width === width && rendered.height === height) {
             ctx.putImageData(imgData, 0, 0);
-
             if (!isFast) {
               if (frontendFrameCache.size >= MAX_FRONTEND_CACHE) {
                 const firstKey = frontendFrameCache.keys().next().value;
@@ -107,9 +135,7 @@
               frontendFrameCache.set(currentFrame, new ImageData(copyBuf, width, height));
             }
           } else {
-            if (!offscreenCanvas) {
-              offscreenCanvas = document.createElement('canvas');
-            }
+            if (!offscreenCanvas) offscreenCanvas = document.createElement('canvas');
             offscreenCanvas.width = rendered.width;
             offscreenCanvas.height = rendered.height;
             const offCtx = offscreenCanvas.getContext('2d');
@@ -123,41 +149,21 @@
         }
       }
     } catch {
-      // Fallback to simulation mode below
+      // Fallback
     }
 
-    // Fallback simulation mode
-    ctx.fillStyle = '#0a0a0c';
+    // Fallback graphic for active clip
+    ctx.fillStyle = '#0e1017';
     ctx.fillRect(0, 0, width, height);
-    drawFramingGrid(ctx, width, height);
-
-    const hue = (parseInt(activeClip.id.slice(-3), 16) || 210) % 360;
-    ctx.fillStyle = `hsl(${hue}, 60%, 25%)`;
-    ctx.fillRect(40, 30, width - 80, height - 60);
-
     ctx.fillStyle = '#ffffff';
-    ctx.font = '600 16px Inter, sans-serif';
+    ctx.font = '600 14px Inter, sans-serif';
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillText(activeClip.name, width / 2, height / 2 - 10);
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-    ctx.font = '12px "JetBrains Mono", monospace';
-    ctx.fillText(
-      `Frame ${currentFrame} | Trim: ${activeClip.source_in + (currentFrame - activeClip.start_in_timeline)}f`,
-      width / 2,
-      height / 2 + 16
-    );
-  }
-
-  function drawFramingGrid(ctx: CanvasRenderingContext2D, width: number, height: number) {
-    ctx.strokeStyle = '#181a20';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(width / 2, 0);
-    ctx.lineTo(width / 2, height);
-    ctx.moveTo(0, height / 2);
-    ctx.lineTo(width, height / 2);
-    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.font = '11px "JetBrains Mono", monospace';
+    ctx.fillText(`Frame ${currentFrame}`, width / 2, height / 2 + 14);
   }
 
   function toggleFullscreen() {
@@ -171,9 +177,14 @@
     }
   }
 
-  // Reactive effect when playhead, scrub state, or project clips change
+  function handleScrubberClick(e: MouseEvent) {
+    const target = e.currentTarget as HTMLElement;
+    const rect = target.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    playback.seek(ratio * totalDurationFrames);
+  }
+
   $effect(() => {
-    // track dependencies
     const rounded = Math.round(playback.currentFrame);
     const _tracks = projectState.project.tracks;
     const _fastScrub = playback.isFastScrubbing;
@@ -189,239 +200,373 @@
   });
 </script>
 
-<div class="monitor-panel">
-  <div class="monitor-header">
-    <div class="monitor-title">
-      <span>PROGRAM MONITOR</span>
-      <span class="res-tag">{playback.isFastScrubbing ? '320p Draft' : '1080p Preview'}</span>
+<div class="monitor-container" bind:this={viewportContainerRef}>
+  <!-- Preview Viewport Canvas -->
+  <div class="viewport-wrapper">
+    <canvas 
+      bind:this={canvasRef} 
+      width={720} 
+      height={405}
+      class="preview-canvas"
+    ></canvas>
+  </div>
+
+  <!-- Bottom Floating Control Capsule Bar -->
+  <div class="floating-controls-bar">
+    <!-- Aspect Ratio Pill -->
+    <button class="aspect-pill" title="Aspect Ratio">
+      <span>{selectedAspect}</span>
+      <ChevronDown size={11} />
+    </button>
+
+    <!-- Center Playback Capsule -->
+    <div class="playback-capsule">
+      <button class="pill-action-btn" onclick={() => playback.seek(0)} title="Rewind (Home)">
+        <SkipBack size={13} />
+      </button>
+
+      <button 
+        class="play-circle-btn" 
+        onclick={() => playback.togglePlay()}
+        title="Play / Pause (Space)"
+      >
+        {#if playback.isPlaying}
+          <Pause size={13} />
+        {:else}
+          <Play size={13} fill="currentColor" style="margin-left: 2px;" />
+        {/if}
+      </button>
+
+      <button class="pill-action-btn" onclick={() => playback.stepForward(1)} title="Step 1 Frame (Right Arrow)">
+        <SkipForward size={13} />
+      </button>
+
+      <!-- Timecode -->
+      <div class="timecode-badge">
+        <span class="time-current">{framesToTimecode(playback.currentFrame, fps)}</span>
+        <span class="time-sep">/</span>
+        <span class="time-total">{framesToTimecode(totalDurationFrames, fps)}</span>
+      </div>
+
+      <!-- Scrubber Bar -->
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div class="scrubber-track" onclick={handleScrubberClick}>
+        <div class="scrubber-fill" style="width: {progressRatio * 100}%;"></div>
+        <div class="scrubber-handle" style="left: {progressRatio * 100}%;"></div>
+      </div>
     </div>
-    <div class="monitor-actions">
-      <button class="icon-btn" onclick={toggleFullscreen} title="Full Screen">
+
+    <!-- Right Tools Pill -->
+    <div class="tools-pill">
+      <div class="quality-tag" title="Rendering Mode">
+        {#if playback.isFastScrubbing}
+          <Zap size={11} />
+          <span>Draft 320p</span>
+        {:else}
+          <Sparkles size={11} />
+          <span>1080p</span>
+        {/if}
+      </div>
+
+      <button class="tool-btn" onclick={toggleFullscreen} title="Fullscreen">
         <Maximize2 size={13} />
       </button>
     </div>
   </div>
 
-  <div class="viewport-container" bind:this={viewportContainerRef}>
-    <div class="viewport-aspect">
-      <canvas 
-        bind:this={canvasRef} 
-        width={640} 
-        height={360}
-        class="preview-canvas"
-      ></canvas>
-    </div>
-  </div>
+  <!-- Floating Vertical Volume Capsule on Right -->
+  <aside class="floating-volume-capsule" title="Master Volume">
+    <button class="vol-btn" onclick={() => masterVolume = Math.min(1, masterVolume + 0.1)}>
+      <Volume2 size={13} />
+    </button>
 
-  <div class="monitor-controls">
-    <div class="timecode-display">
-      <span class="timecode-value">{playback.currentTimecode}</span>
-      <span class="fps-value">/ {Math.round(playback.currentFrame)}f</span>
-    </div>
-
-    <div class="playback-buttons">
-      <button 
-        class="ctrl-btn" 
-        onclick={() => playback.seek(0)}
-        title="Go to Start (Home)"
-      >
-        <SkipBack size={15} />
-      </button>
-      <button 
-        class="ctrl-btn play-btn" 
-        onclick={() => playback.togglePlay()}
-        title="Play / Pause (Space)"
-      >
-        {#if playback.isPlaying}
-          <Pause size={17} />
-        {:else}
-          <Play size={17} />
-        {/if}
-      </button>
-      <button 
-        class="ctrl-btn" 
-        onclick={() => playback.stepForward(1)}
-        title="Next Frame (Right Arrow)"
-      >
-        <SkipForward size={15} />
-      </button>
+    <div class="vertical-slider-track">
+      <div class="vertical-slider-fill" style="height: {masterVolume * 100}%;"></div>
+      <div class="vertical-slider-thumb" style="bottom: {masterVolume * 100}%;"></div>
+      <input 
+        type="range" 
+        min="0" 
+        max="1" 
+        step="0.05" 
+        bind:value={masterVolume} 
+        class="hidden-range-slider"
+      />
     </div>
 
-    <div class="quality-badge" class:fast-scrub={playback.isFastScrubbing}>
-      {#if playback.isFastScrubbing}
-        <Zap size={12} class="text-amber" />
-        <span class="text-amber">Adaptive Scrub (320p)</span>
-      {:else}
-        <Sparkles size={12} class="text-cyan" />
-        <span>CPU Optimized (Proxy 540p)</span>
-      {/if}
-    </div>
-  </div>
+    <button class="vol-btn" onclick={() => masterVolume = 0}>
+      <VolumeX size={13} />
+    </button>
+  </aside>
 </div>
 
 <style>
-  .monitor-panel {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    background: var(--bg-panel);
-    border-right: 1px solid var(--border-subtle);
-  }
-
-  .monitor-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: 36px;
-    padding: 0 12px;
-    background: var(--bg-panel);
-    border-bottom: 1px solid var(--border-subtle);
-  }
-
-  .monitor-title {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    color: var(--text-secondary);
-  }
-
-  .res-tag {
-    font-size: 10px;
-    font-family: var(--font-mono);
-    color: var(--accent-cyan);
-    background: rgba(6, 182, 212, 0.1);
-    padding: 1px 5px;
-    border-radius: 3px;
-  }
-
-  .icon-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    border: none;
-    color: var(--text-muted);
-    cursor: pointer;
-  }
-
-  .icon-btn:hover {
-    color: var(--text-primary);
-  }
-
-  .viewport-container {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 12px;
-    background: #090a0d;
-    overflow: hidden;
-  }
-
-  .viewport-aspect {
+  .monitor-container {
     position: relative;
     width: 100%;
-    max-width: 680px;
-    aspect-ratio: 16 / 9;
-    background: #000000;
-    border-radius: var(--radius-sm);
+    height: 100%;
+    background: var(--bg-panel);
+    border-radius: var(--radius-xl);
     overflow: hidden;
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6);
-    border: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .viewport-wrapper {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #06070a;
   }
 
   .preview-canvas {
     width: 100%;
     height: 100%;
-    display: block;
     object-fit: contain;
+    display: block;
   }
 
-  .monitor-controls {
+  /* Floating Bottom Controls Bar */
+  .floating-controls-bar {
+    position: absolute;
+    bottom: 14px;
+    left: 16px;
+    right: 56px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 42px;
-    padding: 0 16px;
-    background: var(--bg-surface);
-    border-top: 1px solid var(--border-subtle);
+    gap: 10px;
+    z-index: 40;
+    pointer-events: auto;
   }
 
-  .timecode-display {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-  }
-
-  .timecode-value {
-    font-family: var(--font-mono);
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text-primary);
-    letter-spacing: 0.05em;
-  }
-
-  .fps-value {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    color: var(--text-muted);
-  }
-
-  .playback-buttons {
+  .aspect-pill {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
+    padding: 5px 12px;
+    background: rgba(23, 25, 32, 0.9);
+    backdrop-filter: blur(12px);
+    border: none;
+    border-radius: var(--radius-full);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
   }
 
-  .ctrl-btn {
+  .aspect-pill:hover {
+    background: var(--bg-surface-hover);
+    color: var(--text-primary);
+  }
+
+  .playback-capsule {
+    flex: 1;
+    max-width: 420px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px;
+    background: rgba(23, 25, 32, 0.9);
+    backdrop-filter: blur(12px);
+    border-radius: var(--radius-full);
+  }
+
+  .pill-action-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    border-radius: var(--radius-full);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .pill-action-btn:hover {
+    color: var(--text-primary);
+    background: var(--bg-surface);
+  }
+
+  .play-circle-btn {
     display: flex;
     align-items: center;
     justify-content: center;
     width: 28px;
     height: 28px;
-    border-radius: var(--radius-sm);
-    background: var(--bg-panel);
-    border: 1px solid var(--border-subtle);
-    color: var(--text-secondary);
+    background: var(--bg-surface-hover);
+    border: none;
+    color: #ffffff;
+    border-radius: 50%;
     cursor: pointer;
     transition: all 0.15s ease;
   }
 
-  .ctrl-btn:hover {
-    color: var(--text-primary);
-    background: var(--bg-surface-hover);
+  .play-circle-btn:hover {
+    background: #ffffff;
+    color: #000000;
   }
 
-  .play-btn {
-    width: 34px;
-    height: 34px;
-    background: var(--accent-primary);
-    border: none;
-    color: #ffffff;
-    border-radius: var(--radius-full);
-    box-shadow: 0 0 12px var(--accent-glow);
-  }
-
-  .play-btn:hover {
-    background: var(--accent-primary-hover);
-  }
-
-  .quality-badge {
+  .timecode-badge {
     display: flex;
     align-items: center;
-    gap: 6px;
-    font-size: 10px;
-    color: var(--accent-cyan);
+    gap: 4px;
     font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    white-space: nowrap;
   }
 
-  .quality-badge.fast-scrub {
-    color: var(--accent-amber);
+  .time-current {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .time-sep {
+    color: var(--text-muted);
+  }
+
+  .scrubber-track {
+    position: relative;
+    flex: 1;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: var(--radius-full);
+    cursor: pointer;
+  }
+
+  .scrubber-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    background: #ffffff;
+    border-radius: var(--radius-full);
+  }
+
+  .scrubber-handle {
+    position: absolute;
+    top: 50%;
+    width: 12px;
+    height: 8px;
+    background: #ffffff;
+    border-radius: var(--radius-full);
+    transform: translate(-50%, -50%);
+  }
+
+  .tools-pill {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    background: rgba(23, 25, 32, 0.9);
+    backdrop-filter: blur(12px);
+    border-radius: var(--radius-full);
+  }
+
+  .quality-tag {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--text-muted);
+    padding: 0 4px;
+  }
+
+  .tool-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    border-radius: var(--radius-full);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .tool-btn:hover {
+    color: var(--text-primary);
+    background: var(--bg-surface);
+  }
+
+  /* Right Floating Vertical Volume Capsule */
+  .floating-volume-capsule {
+    position: absolute;
+    right: 14px;
+    bottom: 25%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 5px;
+    background: rgba(23, 25, 32, 0.9);
+    backdrop-filter: blur(12px);
+    border-radius: var(--radius-full);
+    z-index: 40;
+  }
+
+  .vol-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .vol-btn:hover {
+    color: var(--text-primary);
+  }
+
+  .vertical-slider-track {
+    position: relative;
+    width: 4px;
+    height: 56px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: var(--radius-full);
+    overflow: hidden;
+  }
+
+  .vertical-slider-fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: #ffffff;
+    border-radius: var(--radius-full);
+  }
+
+  .vertical-slider-thumb {
+    position: absolute;
+    left: 50%;
+    width: 10px;
+    height: 10px;
+    background: #ffffff;
+    border-radius: 50%;
+    transform: translate(-50%, 50%);
+  }
+
+  .hidden-range-slider {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
   }
 </style>

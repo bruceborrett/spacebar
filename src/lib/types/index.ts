@@ -1,4 +1,4 @@
-export type TrackType = 'video' | 'audio';
+export type TrackType = 'video' | 'audio' | 'text';
 
 export interface ClipTransform {
   x: number;

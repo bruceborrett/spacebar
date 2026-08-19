@@ -3,13 +3,46 @@
   import { playback } from '../../state/playback.svelte';
   import { history } from '../../state/history.svelte';
   import { importMedia, openFileDialogIPC } from '../../lib/tauri/ipc';
-  import { Plus, Video, Music, FolderOpen, Clock, Trash2, LayoutGrid, List } from '@lucide/svelte';
+  import {
+    Folder,
+    Wand2,
+    Scissors,
+    Headphones,
+    Shapes,
+    Crop,
+    Type,
+    ArrowDownToLine,
+    Plus,
+    Trash2,
+    Video,
+    Music,
+    Image as ImageIcon,
+    Clock,
+    LayoutGrid,
+    List
+  } from '@lucide/svelte';
   import { secondsToDuration } from '../../lib/timecode';
   import type { Asset, Clip } from '../../lib/types';
 
+  let activeDockTab = $state<'media' | 'effects' | 'cut' | 'audio' | 'shapes' | 'crop' | 'text'>('media');
+  let selectedCategory = $state<'all' | 'video' | 'image' | 'sound'>('all');
+  let viewMode = $state<'grid' | 'list'>('grid');
   let isDraggingOver = $state(false);
   let fileInputRef = $state<HTMLInputElement | null>(null);
-  let viewMode = $state<'grid' | 'list'>('grid');
+
+  let filteredAssets = $derived.by(() => {
+    const assets = projectState.project.assets;
+    if (selectedCategory === 'video') {
+      return assets.filter((a) => a.has_video && !a.file_name.toLowerCase().endsWith('.png') && !a.file_name.toLowerCase().endsWith('.jpg'));
+    }
+    if (selectedCategory === 'image') {
+      return assets.filter((a) => a.file_name.toLowerCase().endsWith('.png') || a.file_name.toLowerCase().endsWith('.jpg') || a.file_name.toLowerCase().endsWith('.jpeg'));
+    }
+    if (selectedCategory === 'sound') {
+      return assets.filter((a) => !a.has_video || a.has_audio);
+    }
+    return assets;
+  });
 
   function handleRemoveAsset(asset: Asset, e?: Event) {
     if (e) {
@@ -19,7 +52,7 @@
     const usedClips = projectState.getClipsUsingAsset(asset.id);
     if (usedClips.length > 0) {
       const confirmed = window.confirm(
-        `"${asset.file_name}" is currently used in ${usedClips.length} clip(s) on the timeline. Removing it will also remove those clips from the timeline.\n\nDo you want to proceed?`
+        `"${asset.file_name}" is currently used in ${usedClips.length} clip(s) on the timeline. Removing it will also remove those clips.\n\nProceed?`
       );
       if (!confirmed) return;
     }
@@ -35,7 +68,8 @@
   }
 
   function addAssetToTimeline(asset: Asset) {
-    const neededType = asset.has_video ? 'video' : 'audio';
+    const isImage = asset.file_name.toLowerCase().endsWith('.png') || asset.file_name.toLowerCase().endsWith('.jpg');
+    const neededType = asset.has_video || isImage ? 'video' : 'audio';
     let targetTrack = projectState.project.tracks.find((t) => t.track_type === neededType && !t.locked);
     if (!targetTrack) {
       targetTrack = projectState.addTrack(neededType);
@@ -91,672 +125,759 @@
         return;
       }
     } catch {
-      // Fallback to HTML input
+      // Fallback to browser file picker
     }
+    fileInputRef?.click();
+  }
 
-    if (fileInputRef) {
-      fileInputRef.value = '';
-      fileInputRef.click();
-    } else {
-      handleImportSample();
+  async function handleBrowserFileInput(e: Event) {
+    const input = e.target as HTMLInputElement;
+    if (input.files && input.files.length > 0) {
+      for (let i = 0; i < input.files.length; i++) {
+        const file = input.files[i];
+        const isVideo = file.type.startsWith('video/');
+        const isAudio = file.type.startsWith('audio/');
+        const isImage = file.type.startsWith('image/');
+        const newAsset: Asset = {
+          id: `asset-${Date.now()}-${i}`,
+          file_path: file.name,
+          file_name: file.name,
+          duration_seconds: 10,
+          duration_frames: 300,
+          fps: 30,
+          width: isAudio ? 0 : 1920,
+          height: isAudio ? 0 : 1080,
+          has_video: isVideo || isImage,
+          has_audio: isAudio || isVideo,
+          video_codec: isVideo ? 'H.264' : undefined,
+          audio_codec: isAudio ? 'AAC' : undefined,
+          proxy_status: 'ready',
+        };
+        projectState.addAsset(newAsset);
+      }
+      input.value = '';
     }
   }
 
-  async function handleFileInputChange(e: Event) {
-    const target = e.target as HTMLInputElement;
-    if (!target.files || target.files.length === 0) return;
-    
-    for (let i = 0; i < target.files.length; i++) {
-      const file = target.files[i];
-      const filePath = (file as any).path || file.name;
-      const newAsset = await importMedia(filePath);
-      projectState.addAsset(newAsset);
-    }
-  }
-
-  async function handleImportSample() {
-    const newAsset = await importMedia('samples/test_video.mp4');
-    projectState.addAsset(newAsset);
-  }
-
-  function handleDrop(e: DragEvent) {
+  async function handleDrop(e: DragEvent) {
     e.preventDefault();
     isDraggingOver = false;
-    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+    if (e.dataTransfer && e.dataTransfer.files.length > 0) {
       for (let i = 0; i < e.dataTransfer.files.length; i++) {
         const file = e.dataTransfer.files[i];
-        const filePath = (file as any).path || file.name;
-        importMedia(filePath).then((newAsset) => {
-          projectState.addAsset(newAsset);
-        });
+        const isVideo = file.type.startsWith('video/');
+        const isAudio = file.type.startsWith('audio/');
+        const isImage = file.type.startsWith('image/');
+        const newAsset: Asset = {
+          id: `asset-${Date.now()}-${i}`,
+          file_path: (file as any).path || file.name,
+          file_name: file.name,
+          duration_seconds: 10,
+          duration_frames: 300,
+          fps: 30,
+          width: isAudio ? 0 : 1920,
+          height: isAudio ? 0 : 1080,
+          has_video: isVideo || isImage,
+          has_audio: isAudio || isVideo,
+          video_codec: isVideo ? 'H.264' : undefined,
+          audio_codec: isAudio ? 'AAC' : undefined,
+          proxy_status: 'ready',
+        };
+        projectState.addAsset(newAsset);
       }
-    } else {
-      handleImportSample();
     }
   }
 </script>
 
-<div class="media-pool">
-  <input 
-    type="file" 
-    bind:this={fileInputRef} 
-    onchange={handleFileInputChange} 
-    multiple 
-    accept="video/*,audio/*,.mp4,.mov,.mkv,.webm,.wav,.mp3,.aac,.flac" 
-    style="display: none;" 
-  />
+<!-- Hidden File Input for Browser fallback -->
+<input
+  type="file"
+  multiple
+  accept="video/*,audio/*,image/*"
+  bind:this={fileInputRef}
+  style="display: none;"
+  onchange={handleBrowserFileInput}
+/>
 
-  <div class="panel-header">
-    <div class="title-group">
-      <FolderOpen size={14} color="var(--accent-primary)" />
-      <span class="panel-title">Media Pool</span>
-      {#if projectState.project.assets.length > 0}
-        <span class="asset-count">({projectState.project.assets.length})</span>
-      {/if}
-    </div>
-    <div class="header-actions">
+<div class="media-container">
+  <!-- Slim Left Navigation Dock -->
+  <nav class="sidebar-dock" aria-label="Media Sidebar Navigation">
+    <div class="dock-buttons">
       <button 
-        class="icon-btn" 
-        class:active={viewMode === 'grid'} 
-        onclick={() => (viewMode = 'grid')} 
-        title="Grid View"
+        class="dock-item" 
+        class:active={activeDockTab === 'media'}
+        onclick={() => (activeDockTab = 'media')}
+        title="Media Library"
       >
-        <LayoutGrid size={12} />
+        <Folder size={15} />
+        {#if activeDockTab === 'media'}
+          <span class="active-indicator"></span>
+        {/if}
       </button>
-      <button 
-        class="icon-btn" 
-        class:active={viewMode === 'list'} 
-        onclick={() => (viewMode = 'list')} 
-        title="List View"
-      >
-        <List size={12} />
-      </button>
-      <button class="icon-btn import-btn" onclick={triggerFilePicker} title="Import Media File">
-        <Plus size={13} />
-      </button>
-    </div>
-  </div>
 
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions, a11y_no_static_element_interactions -->
-  <div 
-    class="media-scroll-area" 
-    class:drag-over={isDraggingOver}
-    role="region"
-    aria-label="Media Pool Assets"
-    tabindex="0"
-    onkeydown={handleKeyDown}
-    onclick={(e) => {
-      if (e.target === e.currentTarget) {
-        projectState.selectAsset(null);
-      }
-    }}
-    ondragover={(e) => { e.preventDefault(); isDraggingOver = true; }}
-    ondragleave={() => { isDraggingOver = false; }}
-    ondrop={handleDrop}
-  >
-    {#if projectState.project.assets.length === 0}
-      <div class="empty-state">
-        <div class="drop-icon">
-          <Video size={24} color="var(--text-muted)" />
-        </div>
-        <p class="empty-title">No Media Imported</p>
-        <p class="empty-sub">Drag & drop video, audio, or image files here</p>
-        <button class="import-cta" onclick={triggerFilePicker}>
-          <Plus size={13} />
-          <span>Browse Files</span>
+      <button 
+        class="dock-item" 
+        class:active={activeDockTab === 'effects'}
+        onclick={() => (activeDockTab = 'effects')}
+        title="Effects & Transitions"
+      >
+        <Wand2 size={15} />
+        {#if activeDockTab === 'effects'}
+          <span class="active-indicator"></span>
+        {/if}
+      </button>
+
+      <button 
+        class="dock-item" 
+        class:active={activeDockTab === 'cut'}
+        onclick={() => (activeDockTab = 'cut')}
+        title="Cut & Split"
+      >
+        <Scissors size={15} />
+        {#if activeDockTab === 'cut'}
+          <span class="active-indicator"></span>
+        {/if}
+      </button>
+
+      <button 
+        class="dock-item" 
+        class:active={activeDockTab === 'audio'}
+        onclick={() => (activeDockTab = 'audio')}
+        title="Audio & SFX"
+      >
+        <Headphones size={15} />
+        {#if activeDockTab === 'audio'}
+          <span class="active-indicator"></span>
+        {/if}
+      </button>
+
+      <button 
+        class="dock-item" 
+        class:active={activeDockTab === 'shapes'}
+        onclick={() => (activeDockTab = 'shapes')}
+        title="Shapes & Elements"
+      >
+        <Shapes size={15} />
+        {#if activeDockTab === 'shapes'}
+          <span class="active-indicator"></span>
+        {/if}
+      </button>
+
+      <button 
+        class="dock-item" 
+        class:active={activeDockTab === 'crop'}
+        onclick={() => (activeDockTab = 'crop')}
+        title="Crop & Resize"
+      >
+        <Crop size={15} />
+        {#if activeDockTab === 'crop'}
+          <span class="active-indicator"></span>
+        {/if}
+      </button>
+
+      <button 
+        class="dock-item" 
+        class:active={activeDockTab === 'text'}
+        onclick={() => (activeDockTab = 'text')}
+        title="Text & Titles"
+      >
+        <Type size={15} />
+        {#if activeDockTab === 'text'}
+          <span class="active-indicator"></span>
+        {/if}
+      </button>
+    </div>
+  </nav>
+
+  <!-- Media Library Drawer Content -->
+  <section class="drawer-content" aria-label="Media Drawer">
+    <!-- Top Action Row -->
+    <div class="drawer-header">
+      <button class="import-pill-btn" onclick={triggerFilePicker}>
+        <ArrowDownToLine size={12} />
+        <span>Import Media</span>
+      </button>
+
+      <div class="view-toggles">
+        <button 
+          class="view-toggle-btn" 
+          class:active={viewMode === 'grid'} 
+          onclick={() => viewMode = 'grid'}
+          title="Grid View"
+        >
+          <LayoutGrid size={12} />
+        </button>
+        <button 
+          class="view-toggle-btn" 
+          class:active={viewMode === 'list'} 
+          onclick={() => viewMode = 'list'}
+          title="List View"
+        >
+          <List size={12} />
         </button>
       </div>
-    {:else if viewMode === 'grid'}
-      <div class="asset-grid">
-        {#each projectState.project.assets as asset (asset.id)}
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div 
-            class="asset-card" 
-            class:selected={projectState.selectedAssetId === asset.id}
-            role="button"
-            aria-label={asset.file_name}
-            draggable="true"
-            tabindex="0"
-            onclick={() => projectState.selectAsset(asset.id)}
-            onkeydown={(e) => {
-              if (e.key === 'Enter') addAssetToTimeline(asset);
-            }}
-            ondragstart={(e) => {
-              if (e.dataTransfer) {
-                e.dataTransfer.setData('text/plain', JSON.stringify(asset));
-              }
-            }}
-            ondblclick={() => addAssetToTimeline(asset)}
-            title="Double-click or drag onto timeline"
-          >
-            <div class="thumbnail-placeholder">
-              {#if asset.has_video}
-                <Video size={20} color="var(--accent-cyan)" />
-              {:else}
-                <Music size={20} color="var(--accent-emerald)" />
-              {/if}
-              {#if asset.video_codec}
-                <span class="codec-tag">{asset.video_codec.toUpperCase()}</span>
-              {:else if asset.audio_codec}
-                <span class="codec-tag">{asset.audio_codec.toUpperCase()}</span>
-              {/if}
-              {#if asset.proxy_path || asset.proxy_status === 'ready'}
-                <span class="proxy-tag ready">PROXY</span>
-              {:else if asset.proxy_status === 'generating' || (asset.proxy_progress !== undefined && asset.proxy_progress < 1.0 && asset.has_video)}
-                <span class="proxy-tag generating">
-                  <span class="pulse-dot"></span>
-                  PROXY {Math.round((asset.proxy_progress || 0) * 100)}%
-                </span>
-              {/if}
-              <span class="duration-tag">
-                <Clock size={10} />
-                {secondsToDuration(asset.duration_seconds || (asset.duration_frames / (asset.fps || 30)))}
-              </span>
-            </div>
-            <div class="asset-meta">
-              <div class="asset-header-row">
-                <span class="asset-name" title={asset.file_name}>{asset.file_name}</span>
+    </div>
+
+    <!-- Category Filter Tabs -->
+    <div class="category-tabs">
+      <button 
+        class="cat-pill" 
+        class:active={selectedCategory === 'all'} 
+        onclick={() => (selectedCategory = 'all')}
+      >
+        All ({projectState.project.assets.length})
+      </button>
+      <button 
+        class="cat-pill" 
+        class:active={selectedCategory === 'video'} 
+        onclick={() => (selectedCategory = 'video')}
+      >
+        Video
+      </button>
+      <button 
+        class="cat-pill" 
+        class:active={selectedCategory === 'image'} 
+        onclick={() => (selectedCategory = 'image')}
+      >
+        Image
+      </button>
+      <button 
+        class="cat-pill" 
+        class:active={selectedCategory === 'sound'} 
+        onclick={() => (selectedCategory = 'sound')}
+      >
+        Sound
+      </button>
+    </div>
+
+    <!-- Assets Area -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div 
+      class="assets-scroll-area"
+      class:drag-over={isDraggingOver}
+      role="region"
+      aria-label="Media Assets List"
+      tabindex="0"
+      onkeydown={handleKeyDown}
+      onclick={(e) => {
+        if (e.target === e.currentTarget) projectState.selectAsset(null);
+      }}
+      ondragover={(e) => { e.preventDefault(); isDraggingOver = true; }}
+      ondragleave={() => { isDraggingOver = false; }}
+      ondrop={handleDrop}
+    >
+      {#if filteredAssets.length === 0}
+        <div class="empty-state">
+          <Folder size={24} color="var(--text-muted)" />
+          <p class="empty-title">No Media Found</p>
+          <button class="import-pill-btn" onclick={triggerFilePicker}>
+            <Plus size={11} />
+            <span>Add Media</span>
+          </button>
+        </div>
+      {:else if viewMode === 'grid'}
+        <div class="asset-grid">
+          {#each filteredAssets as asset (asset.id)}
+            <div 
+              class="asset-card" 
+              class:selected={projectState.selectedAssetId === asset.id}
+              role="button"
+              tabindex="0"
+              draggable="true"
+              onclick={() => projectState.selectAsset(asset.id)}
+              onkeydown={(e) => e.key === 'Enter' && addAssetToTimeline(asset)}
+              ondblclick={() => addAssetToTimeline(asset)}
+              ondragstart={(e) => {
+                if (e.dataTransfer) {
+                  e.dataTransfer.setData('text/plain', JSON.stringify(asset));
+                }
+              }}
+              title="Double-click or drag to timeline"
+            >
+              <!-- Thumbnail Container -->
+              <div class="thumb-container">
+                {#if !asset.has_video && asset.has_audio}
+                  <!-- Audio Waveform Art -->
+                  <div class="audio-art">
+                    <Music size={18} color="var(--text-muted)" />
+                  </div>
+                {:else if asset.file_name.toLowerCase().endsWith('.png') || asset.file_name.toLowerCase().endsWith('.jpg')}
+                  <div class="image-art">
+                    <ImageIcon size={18} color="var(--text-secondary)" />
+                  </div>
+                {:else}
+                  <div class="video-art">
+                    <Video size={18} color="var(--text-secondary)" />
+                  </div>
+                {/if}
+
+                <!-- Duration Tag -->
+                {#if asset.duration_seconds}
+                  <span class="duration-badge">{secondsToDuration(asset.duration_seconds)}</span>
+                {/if}
+
+                <!-- Delete asset button -->
                 <button
-                  class="asset-delete-btn"
+                  class="card-delete-btn"
                   onclick={(e) => handleRemoveAsset(asset, e)}
-                  title="Remove from Media Pool"
+                  title="Remove Asset"
                 >
                   <Trash2 size={11} />
                 </button>
               </div>
-              <div class="asset-specs-row">
-                <span class="asset-specs">{asset.width > 0 ? `${asset.width}x${asset.height}` : `${asset.sample_rate || 48000}Hz`}</span>
-                {#if asset.fps}
-                  <span class="fps-tag">{Math.round(asset.fps)}fps</span>
-                {/if}
-              </div>
+
+              <!-- Asset Name -->
+              <span class="asset-title" title={asset.file_name}>{asset.file_name}</span>
             </div>
-          </div>
-        {/each}
-      </div>
-    {:else}
-      <div class="asset-list">
-        {#each projectState.project.assets as asset (asset.id)}
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div 
-            class="asset-row" 
-            class:selected={projectState.selectedAssetId === asset.id}
-            role="button"
-            aria-label={asset.file_name}
-            draggable="true"
-            tabindex="0"
-            onclick={() => projectState.selectAsset(asset.id)}
-            onkeydown={(e) => {
-              if (e.key === 'Enter') addAssetToTimeline(asset);
-            }}
-            ondragstart={(e) => {
-              if (e.dataTransfer) {
-                e.dataTransfer.setData('text/plain', JSON.stringify(asset));
-              }
-            }}
-            ondblclick={() => addAssetToTimeline(asset)}
-            title="Double-click or drag onto timeline"
-          >
-            <div class="list-thumb">
-              {#if asset.has_video}
-                <Video size={14} color="var(--accent-cyan)" />
-              {:else}
-                <Music size={14} color="var(--accent-emerald)" />
-              {/if}
-            </div>
-            <div class="list-info">
-              <span class="asset-name" title={asset.file_name}>{asset.file_name}</span>
-              <div class="list-specs-row">
-                <span class="duration-inline">{secondsToDuration(asset.duration_seconds || (asset.duration_frames / (asset.fps || 30)))}</span>
-                <span class="separator">•</span>
-                <span class="asset-specs">{asset.width > 0 ? `${asset.width}x${asset.height}` : `${asset.sample_rate || 48000}Hz`}</span>
-                {#if asset.fps}
-                  <span class="fps-tag">{Math.round(asset.fps)}fps</span>
-                {/if}
-              </div>
-            </div>
-            <button
-              class="asset-delete-btn"
-              onclick={(e) => handleRemoveAsset(asset, e)}
-              title="Remove from Media Pool"
+          {/each}
+        </div>
+      {:else}
+        <!-- List View -->
+        <div class="asset-list">
+          {#each filteredAssets as asset (asset.id)}
+            <div 
+              class="list-row"
+              class:selected={projectState.selectedAssetId === asset.id}
+              role="button"
+              tabindex="0"
+              draggable="true"
+              onclick={() => projectState.selectAsset(asset.id)}
+              onkeydown={(e) => e.key === 'Enter' && addAssetToTimeline(asset)}
+              ondblclick={() => addAssetToTimeline(asset)}
+              ondragstart={(e) => {
+                if (e.dataTransfer) {
+                  e.dataTransfer.setData('text/plain', JSON.stringify(asset));
+                }
+              }}
             >
-              <Trash2 size={12} />
-            </button>
-          </div>
-        {/each}
-      </div>
-    {/if}
-  </div>
+              <div class="list-thumb">
+                {#if !asset.has_video && asset.has_audio}
+                  <Music size={12} color="var(--text-muted)" />
+                {:else if asset.file_name.toLowerCase().endsWith('.png') || asset.file_name.toLowerCase().endsWith('.jpg')}
+                  <ImageIcon size={12} color="var(--text-secondary)" />
+                {:else}
+                  <Video size={12} color="var(--text-secondary)" />
+                {/if}
+              </div>
+
+              <div class="list-info">
+                <span class="list-title" title={asset.file_name}>{asset.file_name}</span>
+                <span class="list-meta">
+                  {#if asset.duration_seconds}{secondsToDuration(asset.duration_seconds)}{/if}
+                  {#if asset.width && asset.height} • {asset.width}x{asset.height}{/if}
+                </span>
+              </div>
+
+              <button
+                class="row-delete-btn"
+                onclick={(e) => handleRemoveAsset(asset, e)}
+                title="Remove Asset"
+              >
+                <Trash2 size={11} />
+              </button>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  </section>
 </div>
 
 <style>
-  .media-pool {
+  .media-container {
     display: flex;
-    flex-direction: column;
     height: 100%;
+    width: 100%;
     min-height: 0;
-    overflow: hidden;
     background: var(--bg-panel);
-    border-right: 1px solid var(--border-subtle);
+    border-radius: var(--radius-xl);
+    overflow: hidden;
+    user-select: none;
   }
 
-  .panel-header {
+  /* Slim Left Dock */
+  .sidebar-dock {
+    width: 44px;
+    height: 100%;
+    min-height: 0;
+    background: var(--bg-canvas);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 0;
+    flex-shrink: 0;
+    overflow-y: auto;
+  }
+
+  .dock-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    align-items: center;
+  }
+
+  .dock-item {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-md);
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .dock-item:hover {
+    color: var(--text-primary);
+    background: var(--bg-surface);
+  }
+
+  .dock-item.active {
+    color: var(--text-primary);
+    background: var(--bg-surface);
+  }
+
+  .active-indicator {
+    position: absolute;
+    left: -6px;
+    top: 8px;
+    bottom: 8px;
+    width: 3px;
+    background: var(--text-primary);
+    border-radius: 2px;
+  }
+
+  /* Drawer Content */
+  .drawer-content {
+    flex: 1;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .drawer-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 36px;
-    min-height: 36px;
-    flex-shrink: 0;
-    padding: 0 10px;
-    background: var(--bg-panel);
-    border-bottom: 1px solid var(--border-subtle);
+    margin-bottom: 10px;
     gap: 8px;
+    flex-shrink: 0;
   }
 
-  .title-group {
+  .import-pill-btn {
     display: flex;
     align-items: center;
     gap: 6px;
-    min-width: 0;
-  }
-
-  .panel-title {
+    padding: 5px 12px;
+    background: var(--bg-surface);
+    border: none;
+    border-radius: var(--radius-full);
+    color: var(--text-secondary);
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-secondary);
-    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.15s ease;
   }
 
-  .asset-count {
-    font-size: 10px;
-    font-family: var(--font-mono);
-    color: var(--text-muted);
+  .import-pill-btn:hover {
+    background: var(--bg-surface-hover);
+    color: var(--text-primary);
   }
 
-  .header-actions {
+  .view-toggles {
     display: flex;
     align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
+    background: var(--bg-surface);
+    border-radius: var(--radius-full);
+    padding: 2px;
   }
 
-  .icon-btn {
+  .view-toggle-btn {
     display: flex;
     align-items: center;
     justify-content: center;
     width: 22px;
     height: 22px;
-    border-radius: var(--radius-sm);
-    background: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
-    color: var(--text-secondary);
+    border-radius: var(--radius-full);
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  .view-toggle-btn:hover {
+    color: var(--text-primary);
+  }
+
+  .view-toggle-btn.active {
+    color: var(--text-primary);
+    background: var(--bg-surface-active);
+  }
+
+  /* Category Filter Pills */
+  .category-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 10px;
+    overflow-x: auto;
+    flex-shrink: 0;
+  }
+
+  .cat-pill {
+    padding: 4px 10px;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-full);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
     cursor: pointer;
     transition: all 0.15s ease;
-    padding: 0;
+    white-space: nowrap;
   }
 
-  .icon-btn:hover {
+  .cat-pill:hover {
     color: var(--text-primary);
-    background: var(--bg-surface-hover);
-    border-color: var(--border-strong);
+    background: var(--bg-surface);
   }
 
-  .icon-btn.active {
-    color: var(--accent-primary);
-    background: rgba(59, 130, 246, 0.12);
-    border-color: var(--accent-primary);
+  .cat-pill.active {
+    background: var(--bg-surface);
+    color: var(--text-primary);
   }
 
-  .import-btn:hover {
-    color: var(--accent-primary);
-  }
-
-  .media-scroll-area {
-    flex: 1 1 0%;
+  /* Assets Scroll Area */
+  .assets-scroll-area {
+    flex: 1;
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 10px;
-    display: flex;
-    flex-direction: column;
+    padding-right: 4px;
   }
 
-  .media-scroll-area.drag-over {
-    background: rgba(59, 130, 246, 0.05);
-    outline: 2px dashed var(--accent-primary);
-    outline-offset: -4px;
+  .assets-scroll-area::-webkit-scrollbar {
+    width: 5px;
   }
 
-  .media-scroll-area::-webkit-scrollbar {
-    width: 6px;
-  }
-
-  .media-scroll-area::-webkit-scrollbar-track {
+  .assets-scroll-area::-webkit-scrollbar-track {
     background: transparent;
   }
 
-  .media-scroll-area::-webkit-scrollbar-thumb {
-    background: var(--border-strong);
-    border-radius: var(--radius-full);
+  .assets-scroll-area::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 4px;
   }
 
-  .media-scroll-area::-webkit-scrollbar-thumb:hover {
-    background: var(--text-muted);
+  .assets-scroll-area::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.25);
+  }
+
+  .assets-scroll-area.drag-over {
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: var(--radius-md);
   }
 
   .asset-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    grid-template-columns: repeat(2, 1fr);
     gap: 10px;
-    align-content: start;
-    width: 100%;
-  }
-
-  .asset-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    width: 100%;
-  }
-
-  .empty-state {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 30px 10px;
-    text-align: center;
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--radius-md);
-    margin: auto 0;
-  }
-
-  .drop-icon {
-    color: var(--text-muted);
-    margin-bottom: 8px;
-  }
-
-  .empty-title {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-secondary);
-    margin-bottom: 4px;
-  }
-
-  .empty-sub {
-    font-size: 11px;
-    color: var(--text-muted);
-    margin-bottom: 12px;
-    max-width: 140px;
-  }
-
-  .import-cta {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-strong);
-    color: var(--text-primary);
-    border-radius: var(--radius-sm);
-    font-size: 11px;
-    cursor: pointer;
-  }
-
-  .import-cta:hover {
-    background: var(--bg-surface-hover);
-    border-color: var(--accent-primary);
+    padding-bottom: 14px;
   }
 
   .asset-card {
     display: flex;
     flex-direction: column;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-    cursor: grab;
-    transition: all 0.15s ease;
-    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    outline: none;
+    transition: transform 0.15s ease;
   }
 
   .asset-card:hover {
-    border-color: var(--accent-primary);
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
   }
 
-  .asset-card.selected {
-    border-color: var(--accent-primary);
-    box-shadow: 0 0 0 1px var(--accent-primary);
-  }
-
-  .thumbnail-placeholder {
-    height: 64px;
-    min-height: 64px;
-    background: #090a0d;
+  .thumb-container {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
-    position: relative;
-    flex-shrink: 0;
   }
 
-  .codec-tag {
-    position: absolute;
-    top: 4px;
-    left: 4px;
-    font-size: 8px;
-    font-family: var(--font-mono);
-    font-weight: 700;
-    background: rgba(6, 182, 212, 0.2);
-    color: var(--accent-cyan);
-    border: 1px solid rgba(6, 182, 212, 0.4);
-    padding: 0 4px;
-    border-radius: 2px;
-    max-width: 50px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .asset-card.selected .thumb-container {
+    box-shadow: 0 0 0 1.5px var(--text-primary);
   }
 
-  .proxy-tag {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    font-size: 8px;
-    font-family: var(--font-mono);
-    font-weight: 700;
-    padding: 1px 4px;
-    border-radius: 2px;
+  .video-art, .image-art, .audio-art {
     display: flex;
     align-items: center;
-    gap: 3px;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
   }
 
-  .proxy-tag.ready {
-    background: rgba(16, 185, 129, 0.2);
-    color: #10b981;
-    border: 1px solid rgba(16, 185, 129, 0.4);
-  }
-
-  .proxy-tag.generating {
-    background: rgba(245, 158, 11, 0.2);
-    color: #f59e0b;
-    border: 1px solid rgba(245, 158, 11, 0.4);
-  }
-
-  .pulse-dot {
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    background-color: currentColor;
-    animation: pulse 1.5s infinite;
-  }
-
-  @keyframes pulse {
-    0%, 100% { opacity: 0.3; }
-    50% { opacity: 1; }
-  }
-
-  .duration-tag {
+  .duration-badge {
     position: absolute;
     bottom: 4px;
     right: 4px;
-    font-size: 9px;
-    font-family: var(--font-mono);
-    background: rgba(0, 0, 0, 0.75);
-    color: var(--text-secondary);
     padding: 1px 4px;
-    border-radius: 2px;
-    display: flex;
-    align-items: center;
-    gap: 3px;
+    background: rgba(0, 0, 0, 0.7);
+    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--text-secondary);
   }
 
-  .asset-meta {
-    padding: 6px 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    flex-shrink: 0;
-  }
-
-  .asset-header-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px;
-  }
-
-  .asset-delete-btn {
+  .card-delete-btn {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 20px;
+    height: 20px;
+    border-radius: var(--radius-sm);
+    background: rgba(0, 0, 0, 0.6);
+    border: none;
+    color: var(--text-muted);
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 18px;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    border: none;
-    color: var(--text-muted);
     cursor: pointer;
     opacity: 0;
     transition: all 0.15s ease;
-    flex-shrink: 0;
-    padding: 0;
   }
 
-  .asset-card:hover .asset-delete-btn,
-  .asset-card.selected .asset-delete-btn,
-  .asset-row:hover .asset-delete-btn,
-  .asset-row.selected .asset-delete-btn {
+  .asset-card:hover .card-delete-btn {
     opacity: 1;
   }
 
-  .asset-delete-btn:hover {
-    background: rgba(239, 68, 68, 0.2);
+  .card-delete-btn:hover {
     color: #ef4444;
+    background: rgba(0, 0, 0, 0.85);
   }
 
-  .asset-name {
+  .asset-title {
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    width: 100%;
+    text-align: center;
+  }
+
+  /* List View */
+  .asset-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-bottom: 14px;
+  }
+
+  .list-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    background: var(--bg-surface);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+
+  .list-row:hover {
+    background: var(--bg-surface-hover);
+  }
+
+  .list-row.selected {
+    background: var(--bg-surface-active);
+  }
+
+  .list-thumb {
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-canvas);
+    border-radius: var(--radius-xs);
+    flex-shrink: 0;
+  }
+
+  .list-info {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .list-title {
     font-size: 11px;
     font-weight: 500;
     color: var(--text-primary);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    flex: 1;
-    min-width: 0;
   }
 
-  .asset-specs-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px;
-  }
-
-  .asset-specs {
+  .list-meta {
     font-size: 9px;
     font-family: var(--font-mono);
     color: var(--text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
-  .fps-tag {
-    font-size: 8px;
-    font-family: var(--font-mono);
-    color: var(--accent-primary);
-    background: rgba(99, 102, 241, 0.1);
-    padding: 0 3px;
-    border-radius: 2px;
-    flex-shrink: 0;
-  }
-
-  /* List View Specific */
-  .asset-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 8px;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    cursor: grab;
-    transition: all 0.15s ease;
-    flex-shrink: 0;
-  }
-
-  .asset-row:hover {
-    border-color: var(--accent-primary);
-    background: var(--bg-surface-hover);
-  }
-
-  .asset-row.selected {
-    border-color: var(--accent-primary);
-    box-shadow: 0 0 0 1px var(--accent-primary);
-  }
-
-  .list-thumb {
-    width: 32px;
-    height: 26px;
-    min-width: 32px;
-    border-radius: 2px;
-    background: #090a0d;
+  .row-delete-btn {
     display: flex;
     align-items: center;
     justify-content: center;
-    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    opacity: 0;
+    transition: all 0.15s ease;
   }
 
-  .list-info {
-    flex: 1;
-    min-width: 0;
+  .list-row:hover .row-delete-btn {
+    opacity: 1;
+  }
+
+  .row-delete-btn:hover {
+    color: #ef4444;
+  }
+
+  .empty-state {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-  }
-
-  .list-specs-row {
-    display: flex;
     align-items: center;
-    gap: 4px;
-    font-size: 9px;
-    font-family: var(--font-mono);
+    justify-content: center;
+    height: 100%;
+    gap: 8px;
     color: var(--text-muted);
+    text-align: center;
+    padding: 20px;
   }
 
-  .duration-inline {
-    color: var(--text-secondary);
-  }
-
-  .separator {
-    color: var(--text-muted);
-    font-size: 8px;
+  .empty-title {
+    font-size: 11px;
+    font-weight: 500;
   }
 </style>

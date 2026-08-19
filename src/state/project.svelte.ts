@@ -193,7 +193,8 @@ export class ProjectState {
 
   addTrack(type: TrackType, customName?: string, recordHistory: boolean = true): Track {
     const count = this.project.tracks.filter((t) => t.track_type === type).length + 1;
-    const name = customName || `${type === 'video' ? 'Video' : 'Audio'} ${count}`;
+    const typeLabel = type === 'video' ? 'Media' : type === 'audio' ? 'Audio' : 'Text';
+    const name = customName || `${typeLabel} ${count}`;
     const newTrack: Track = {
       id: `track-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name,

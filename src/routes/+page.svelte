@@ -5,7 +5,6 @@
   import PreviewMonitor from '../components/monitor/PreviewMonitor.svelte';
   import Inspector from '../components/inspector/Inspector.svelte';
   import Timeline from '../components/timeline/Timeline.svelte';
-  import AudioMeter from '../components/audio-meter/AudioMeter.svelte';
   import { projectState } from '../state/project.svelte';
   import { playback } from '../state/playback.svelte';
   import { history } from '../state/history.svelte';
@@ -15,8 +14,7 @@
 
     // Global Keyboard Shortcuts
     function handleKeyDown(e: KeyboardEvent) {
-      // Avoid shortcuts when typing in inputs or textareas
-      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) {
         return;
       }
 
@@ -75,72 +73,77 @@
 </script>
 
 <svelte:head>
-  <title>Spacebar — Minimal Video Editor</title>
+  <title>Spacebar — Video Editor</title>
 </svelte:head>
 
-<div class="app-workspace">
+<div class="app-shell">
   <!-- Top App Header -->
   <Header />
 
-  <!-- Main View Area (Top 55%) -->
-  <main class="top-workspace">
-    <!-- Left Pane: Media Pool -->
-    <aside class="left-pane">
-      <MediaPool />
-    </aside>
+  <!-- Workspace Container with Island Layout -->
+  <div class="workspace-grid">
+    <!-- Top Row: Left Drawer + Center Preview + Right Inspector -->
+    <div class="top-row-layout">
+      <div class="left-island">
+        <MediaPool />
+      </div>
 
-    <!-- Center Pane: Preview Monitor -->
-    <section class="center-pane">
-      <PreviewMonitor />
-    </section>
+      <div class="center-island">
+        <PreviewMonitor />
+      </div>
 
-    <!-- Right Pane: Inspector & Master Audio Meter -->
-    <aside class="right-pane">
-      <div class="inspector-area">
+      <div class="right-island">
         <Inspector />
       </div>
-      <div class="audio-meter-area">
-        <AudioMeter />
-      </div>
-    </aside>
-  </main>
+    </div>
 
-  <!-- Bottom Area: Timeline (Bottom 45%) -->
-  <footer class="bottom-workspace">
-    <Timeline />
-  </footer>
+    <!-- Bottom Row: Timeline Island -->
+    <div class="bottom-row-layout">
+      <Timeline />
+    </div>
+  </div>
 </div>
 
 <style>
-  .app-workspace {
+  .app-shell {
     display: flex;
     flex-direction: column;
     width: 100vw;
     height: 100vh;
     overflow: hidden;
     background: var(--bg-app);
+    padding: 12px 14px 14px 14px;
+    gap: 12px;
+    box-sizing: border-box;
   }
 
-  .top-workspace {
+  .workspace-grid {
+    flex: 1;
     display: flex;
-    height: 52%;
-    min-height: 260px;
-    width: 100%;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
     overflow: hidden;
   }
 
-  .left-pane {
-    width: 300px;
-    min-width: 240px;
-    max-width: 420px;
+  .top-row-layout {
+    display: flex;
+    gap: 12px;
+    height: 58%;
+    min-height: 280px;
+    overflow: hidden;
+  }
+
+  .left-island {
+    width: 320px;
+    min-width: 280px;
+    max-width: 380px;
     height: 100%;
     min-height: 0;
     overflow: hidden;
-    display: flex;
-    flex-direction: column;
   }
 
-  .center-pane {
+  .center-island {
     flex: 1;
     height: 100%;
     min-width: 360px;
@@ -148,35 +151,18 @@
     overflow: hidden;
   }
 
-  .right-pane {
-    width: 340px;
-    min-width: 280px;
-    max-width: 460px;
-    height: 100%;
-    min-height: 0;
-    display: flex;
-    background: var(--bg-panel);
-    border-left: 1px solid var(--border-subtle);
-    overflow: hidden;
-  }
-
-  .inspector-area {
-    flex: 1;
+  .right-island {
+    width: 300px;
+    min-width: 260px;
+    max-width: 340px;
     height: 100%;
     min-height: 0;
     overflow: hidden;
   }
 
-  .audio-meter-area {
-    width: 36px;
-    height: 100%;
-    min-height: 0;
-    flex-shrink: 0;
-  }
-
-  .bottom-workspace {
+  .bottom-row-layout {
     flex: 1;
-    min-height: 200px;
+    min-height: 180px;
     overflow: hidden;
   }
 </style>
