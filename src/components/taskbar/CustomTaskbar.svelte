@@ -28,7 +28,6 @@
     Copy,
     X,
     Maximize2,
-    Minimize2,
     FolderOpen,
     Save,
     Plus,
@@ -189,7 +188,7 @@
 <!-- Top Frameless Desktop Taskbar / Titlebar -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <header class="custom-taskbar" data-tauri-drag-region ondblclick={handleToggleMaximize}>
-  <!-- Left Region: Logo + Desktop Menu Bar + Quick Tools -->
+  <!-- Left Region: Logo + Desktop Menu Bar -->
   <div class="taskbar-left" data-tauri-drag-region>
     <!-- Brand / Logo -->
     <div class="brand-item" title="Spacebar Video Editor" data-tauri-drag-region>
@@ -390,7 +389,7 @@
         {#if activeMenu === 'view'}
           <div class="dropdown-panel">
             <button 
-              class="dropdown-item"
+              class="dropdown-item" 
               onclick={() => { activeMenu = null; projectState.snappingEnabled = !projectState.snappingEnabled; }}
             >
               <div class="item-left">
@@ -406,7 +405,7 @@
             <div class="dropdown-sep"></div>
 
             <button 
-              class="dropdown-item"
+              class="dropdown-item" 
               onclick={() => { activeMenu = null; playback.setZoom(playback.zoomLevel * 1.25); }}
             >
               <div class="item-left">
@@ -417,7 +416,7 @@
             </button>
 
             <button 
-              class="dropdown-item"
+              class="dropdown-item" 
               onclick={() => { activeMenu = null; playback.setZoom(playback.zoomLevel / 1.25); }}
             >
               <div class="item-left">
@@ -428,7 +427,7 @@
             </button>
 
             <button 
-              class="dropdown-item"
+              class="dropdown-item" 
               onclick={() => { activeMenu = null; playback.setZoom(2.5); }}
             >
               <div class="item-left">
@@ -464,7 +463,7 @@
         {#if activeMenu === 'playback'}
           <div class="dropdown-panel">
             <button 
-              class="dropdown-item"
+              class="dropdown-item" 
               onclick={() => { activeMenu = null; playback.togglePlay(); }}
             >
               <div class="item-left">
@@ -480,7 +479,7 @@
             </button>
 
             <button 
-              class="dropdown-item"
+              class="dropdown-item" 
               onclick={() => { activeMenu = null; playback.seek(0); }}
             >
               <div class="item-left">
@@ -493,7 +492,7 @@
             <div class="dropdown-sep"></div>
 
             <button 
-              class="dropdown-item"
+              class="dropdown-item" 
               onclick={() => { activeMenu = null; playback.stepBackward(1); }}
             >
               <div class="item-left">
@@ -503,7 +502,7 @@
             </button>
 
             <button 
-              class="dropdown-item"
+              class="dropdown-item" 
               onclick={() => { activeMenu = null; playback.stepForward(1); }}
             >
               <div class="item-left">
@@ -513,7 +512,7 @@
             </button>
 
             <button 
-              class="dropdown-item"
+              class="dropdown-item" 
               onclick={() => { activeMenu = null; playback.stepBackward(10); }}
             >
               <div class="item-left">
@@ -523,7 +522,7 @@
             </button>
 
             <button 
-              class="dropdown-item"
+              class="dropdown-item" 
               onclick={() => { activeMenu = null; playback.stepForward(10); }}
             >
               <div class="item-left">
@@ -565,56 +564,6 @@
         {/if}
       </div>
     </nav>
-
-    <!-- Quick Tools Pill -->
-    <div class="tools-pill" data-tauri-drag-region="false">
-      <button 
-        class="tool-btn" 
-        class:active={playback.activeTool === 'select'} 
-        onclick={() => playback.setTool('select')} 
-        title="Selection Tool (V)"
-      >
-        <MousePointer size={12} />
-      </button>
-
-      <button 
-        class="tool-btn" 
-        class:active={playback.activeTool === 'cut'} 
-        onclick={() => playback.setTool('cut')} 
-        title="Razor Cut Tool (C)"
-      >
-        <Scissors size={12} />
-      </button>
-
-      <button 
-        class="tool-btn" 
-        class:active={projectState.snappingEnabled} 
-        onclick={() => projectState.snappingEnabled = !projectState.snappingEnabled} 
-        title="Magnet Snapping (N)"
-      >
-        <Magnet size={12} />
-      </button>
-
-      <div class="tool-sep"></div>
-
-      <button 
-        class="tool-btn" 
-        disabled={!history.canUndo}
-        onclick={() => history.undo()} 
-        title="Undo (Ctrl+Z)"
-      >
-        <Undo2 size={12} />
-      </button>
-
-      <button 
-        class="tool-btn" 
-        disabled={!history.canRedo}
-        onclick={() => history.redo()} 
-        title="Redo (Ctrl+Shift+Z)"
-      >
-        <Redo2 size={12} />
-      </button>
-    </div>
   </div>
 
   <!-- Center Region: Project Breadcrumb / Draggable Title -->
@@ -886,52 +835,6 @@
     height: 1px;
     background: var(--border-subtle);
     margin: 3px 0;
-  }
-
-  /* Quick Tools */
-  .tools-pill {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    background: var(--bg-surface);
-    padding: 2px 5px;
-    border-radius: var(--radius-full);
-  }
-
-  .tool-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 22px;
-    border-radius: var(--radius-full);
-    background: transparent;
-    border: none;
-    color: var(--text-muted);
-    cursor: pointer;
-    transition: all 0.15s ease;
-  }
-
-  .tool-btn:hover:not(:disabled) {
-    color: var(--text-primary);
-    background: var(--bg-surface-hover);
-  }
-
-  .tool-btn.active {
-    color: var(--text-primary);
-    background: var(--bg-surface-active);
-  }
-
-  .tool-btn:disabled {
-    opacity: 0.3;
-    cursor: not-allowed;
-  }
-
-  .tool-sep {
-    width: 1px;
-    height: 10px;
-    background: var(--border-medium);
-    margin: 0 3px;
   }
 
   /* Center Breadcrumb */
