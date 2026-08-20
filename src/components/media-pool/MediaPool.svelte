@@ -1022,7 +1022,7 @@
 
   .asset-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     padding-bottom: 20px;
   }
@@ -1035,10 +1035,7 @@
     cursor: pointer;
     outline: none;
     transition: transform 0.15s ease;
-  }
-
-  .asset-card:hover {
-    transform: translateY(-1px);
+    min-width: 0;
   }
 
   .thumb-container {
@@ -1155,21 +1152,22 @@
 
   /* List View */
   .asset-list {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
     padding-bottom: 20px;
   }
 
   .list-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     padding: 6px 8px;
     background: var(--bg-surface);
     border-radius: var(--radius-sm);
     cursor: pointer;
     transition: background 0.15s ease;
+    min-width: 0;
   }
 
   .list-row:hover {
@@ -1211,6 +1209,9 @@
     font-size: 9px;
     font-family: var(--font-mono);
     color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .row-delete-btn {
@@ -1225,6 +1226,7 @@
     cursor: pointer;
     opacity: 0;
     transition: all 0.15s ease;
+    flex-shrink: 0;
   }
 
   .list-row:hover .row-delete-btn {
@@ -1281,8 +1283,8 @@
   }
 
   .presets-list {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
     padding-bottom: 20px;
   }
@@ -1290,12 +1292,13 @@
   .preset-card {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
+    gap: 6px;
+    padding: 6px 8px;
     background: var(--bg-surface);
     border-radius: var(--radius-sm);
     cursor: pointer;
     transition: all 0.15s ease;
+    min-width: 0;
   }
 
   .preset-card:hover {
