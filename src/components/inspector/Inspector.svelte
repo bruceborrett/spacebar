@@ -11,7 +11,8 @@
     Layers,
     Clock,
     Scissors,
-    Gauge
+    Gauge,
+    Sparkles
   } from '@lucide/svelte';
   import { framesToTimecode } from '../../lib/timecode';
 

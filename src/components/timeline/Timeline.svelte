@@ -794,8 +794,9 @@
       );
       let targetTrack = projectState.project.tracks[trackIndex];
 
-      const isImage = asset.file_name.toLowerCase().endsWith('.png') || asset.file_name.toLowerCase().endsWith('.jpg');
-      const neededType = asset.has_video || isImage ? 'video' : 'audio';
+      const ext = asset.file_name.toLowerCase().split('.').pop() || '';
+      const isImage = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp', 'avif', 'tiff'].includes(ext);
+      const neededType = (asset.has_video || isImage) ? 'video' : 'audio';
 
       if (!targetTrack || targetTrack.track_type !== neededType) {
         targetTrack =

@@ -247,19 +247,28 @@ export async function importMedia(filePath: string): Promise<Asset> {
   if (isTauri) {
     return await invoke<Asset>('import_media_file', { filePath });
   }
+  const fileName = filePath.split('/').pop()?.split('\\').pop() || 'media.mp4';
+  const ext = fileName.toLowerCase().split('.').pop() || '';
+  const isImage = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp', 'avif', 'tiff', 'ico'].includes(ext);
+  const isAudio = ['mp3', 'wav', 'aac', 'flac', 'ogg', 'm4a', 'wma', 'aiff', 'opus'].includes(ext);
+  const isVideo = !isImage && !isAudio;
+  const uniqueId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `asset-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+
   return {
-    id: `asset-${Date.now()}`,
+    id: uniqueId,
     file_path: filePath,
-    file_name: filePath.split('/').pop() || 'media.mp4',
-    duration_frames: 300,
-    duration_seconds: 10.0,
-    width: 1920,
-    height: 1080,
+    file_name: fileName,
+    duration_frames: isImage ? 150 : 300,
+    duration_seconds: isImage ? 5.0 : 10.0,
+    width: isAudio ? 0 : 1920,
+    height: isAudio ? 0 : 1080,
     fps: 30,
-    has_audio: true,
-    has_video: true,
-    video_codec: 'h264',
-    audio_codec: 'aac',
+    has_audio: isAudio || isVideo,
+    has_video: isVideo || isImage,
+    video_codec: isVideo ? 'h264' : (isImage ? ext : undefined),
+    audio_codec: isAudio || isVideo ? 'aac' : undefined,
   };
 }
 
